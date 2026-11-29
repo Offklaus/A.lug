@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Novo aluguel · A.lug</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@300;400&family=Mulish:wght@400;600&display=swap">
+<link rel="stylesheet" href="/estilos/alug.css">
+<script type="module" src="/js/novo-aluguel.js"></script>
+</head>
+<body data-secao="alugueis" data-subpagina="novo">
+<div class="app">
+  <aside class="menu" id="menu"></aside>
+
+  <main class="conteudo">
+    <div class="cabecalho__titulos">
+      <nav class="caminho" aria-label="Caminho"><a href="/alugueis.html">Aluguéis</a> / Novo aluguel</nav>
+      <h1 class="titulo">Novo aluguel</h1>
+      <p class="texto-suave">Escolha o período. Os dias em que a peça já está alugada não podem entrar em outro aluguel.</p>
+    </div>
+
+    <div id="falha"></div>
+
+    <div class="duas-colunas">
+      <section class="coluna-pedido" aria-label="Peça e cliente">
+        <div id="area-peca"></div>
+        <div id="area-cliente"></div>
+        <dl class="resumo-pedido" id="resumo"></dl>
+        <div id="avisos"></div>
+        <div class="bloco">
+          <button class="botao botao--largo" type="button" id="confirmar" disabled>Confirmar aluguel</button>
+          <p class="legenda" id="dica" aria-live="polite">Carregando…</p>
+        </div>
+      </section>
+
+      <section class="coluna-calendario cartao" id="area-calendario" aria-labelledby="titulo-mes"></section>
+    </div>
+  </main>
+</div>
+</body>
+</html>

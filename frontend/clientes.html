@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clientes · A.lug</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@300;400&family=Mulish:wght@400;600&display=swap">
+<link rel="stylesheet" href="/estilos/alug.css">
+<script type="module" src="/js/clientes.js"></script>
+</head>
+<body data-secao="clientes">
+<div class="app">
+  <aside class="menu" id="menu"></aside>
+
+  <main class="conteudo">
+    <section class="cabecalho">
+      <div class="cabecalho__linha">
+        <div class="cabecalho__titulos">
+          <h1 class="titulo">Clientes</h1>
+          <p class="texto-suave" id="resumo">Carregando os clientes…</p>
+        </div>
+        <button class="botao" type="button" id="abrir-cadastro">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>
+          Cadastrar cliente
+        </button>
+      </div>
+      <label class="busca busca--larga">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <span class="esconder">Buscar cliente</span>
+        <input class="entrada" id="busca" type="search" placeholder="Buscar por nome, CPF ou telefone" autocomplete="off">
+      </label>
+    </section>
+
+    <div id="falha"></div>
+
+    <div class="clientes">
+      <section class="lista-clientes" id="lista" aria-label="Lista de clientes"></section>
+
+      <section class="painel-cliente cartao" aria-label="Detalhes do cliente">
+        <div class="pilha" id="detalhe"></div>
+
+        <form class="formulario" id="formulario" novalidate hidden>
+          <div class="pilha-curta">
+            <h2 class="subtitulo-secao">Novo cliente</h2>
+            <p class="legenda">Nome e telefone são obrigatórios. O resto pode ser preenchido depois.</p>
+          </div>
+
+          <div class="campo">
+            <label class="campo__rotulo" for="cli-nome">Nome completo</label>
+            <input class="entrada" id="cli-nome" type="text" maxlength="120" placeholder="Ex.: Ana Ribeiro" autocomplete="off" data-entrada="nome" aria-describedby="erro-cli-nome">
+            <p class="campo__erro" id="erro-cli-nome" data-erro="nome" hidden></p>
+          </div>
+
+          <div class="grupo grupo--estreito">
+            <div class="campo">
+              <label class="campo__rotulo" for="cli-cpf">CPF</label>
+              <input class="entrada numeros" id="cli-cpf" type="text" inputmode="numeric" placeholder="000.000.000-00" autocomplete="off" data-entrada="cpf" aria-describedby="erro-cli-cpf">
+              <p class="campo__erro" id="erro-cli-cpf" data-erro="cpf" hidden></p>
+            </div>
+            <div class="campo">
+              <label class="campo__rotulo" for="cli-telefone">Telefone (WhatsApp)</label>
+              <input class="entrada numeros" id="cli-telefone" type="tel" placeholder="(11) 90000-0000" autocomplete="off" data-entrada="telefone" aria-describedby="erro-cli-telefone">
+              <p class="campo__erro" id="erro-cli-telefone" data-erro="telefone" hidden></p>
+            </div>
+          </div>
+
+          <div class="campo">
+            <label class="campo__rotulo" for="cli-email">E-mail</label>
+            <input class="entrada" id="cli-email" type="email" placeholder="nome@exemplo.com" autocomplete="off" data-entrada="email" aria-describedby="erro-cli-email">
+            <p class="campo__erro" id="erro-cli-email" data-erro="email" hidden></p>
+          </div>
+
+          <fieldset class="medidas-opcionais">
+            <legend class="campo__rotulo">Medidas (opcional)</legend>
+            <div class="grupo grupo--medidas">
+              <div class="campo campo--compacto">
+                <label class="campo__rotulo campo__rotulo--leve" for="cli-busto">Busto ou tórax (cm)</label>
+                <input class="entrada numeros" id="cli-busto" type="text" inputmode="decimal" autocomplete="off" data-entrada="bustoCm" aria-describedby="erro-cli-busto">
+                <p class="campo__erro" id="erro-cli-busto" data-erro="bustoCm" hidden></p>
+              </div>
+              <div class="campo campo--compacto">
+                <label class="campo__rotulo campo__rotulo--leve" for="cli-cintura">Cintura (cm)</label>
+                <input class="entrada numeros" id="cli-cintura" type="text" inputmode="decimal" autocomplete="off" data-entrada="cinturaCm" aria-describedby="erro-cli-cintura">
+                <p class="campo__erro" id="erro-cli-cintura" data-erro="cinturaCm" hidden></p>
+              </div>
+              <div class="campo campo--compacto">
+                <label class="campo__rotulo campo__rotulo--leve" for="cli-quadril">Quadril (cm)</label>
+                <input class="entrada numeros" id="cli-quadril" type="text" inputmode="decimal" autocomplete="off" data-entrada="quadrilCm" aria-describedby="erro-cli-quadril">
+                <p class="campo__erro" id="erro-cli-quadril" data-erro="quadrilCm" hidden></p>
+              </div>
+              <div class="campo campo--compacto">
+                <label class="campo__rotulo campo__rotulo--leve" for="cli-altura">Altura (m)</label>
+                <input class="entrada numeros" id="cli-altura" type="text" inputmode="decimal" autocomplete="off" data-entrada="alturaM" aria-describedby="erro-cli-altura">
+                <p class="campo__erro" id="erro-cli-altura" data-erro="alturaM" hidden></p>
+              </div>
+            </div>
+          </fieldset>
+
+          <div id="resultado-cadastro"></div>
+
+          <div class="acoes-do-formulario">
+            <button class="botao" type="submit" id="salvar">Salvar cliente</button>
+            <button class="botao botao--secundario" type="button" id="cancelar">Cancelar</button>
+          </div>
+        </form>
+      </section>
+    </div>
+  </main>
+</div>
+</body>
+</html>

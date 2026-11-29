@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cadastrar roupa · A.lug</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@300;400&family=Mulish:wght@400;600&display=swap">
+<link rel="stylesheet" href="/estilos/alug.css">
+<script type="module" src="/js/cadastrar-roupa.js"></script>
+</head>
+<body data-secao="acervo" data-subpagina="cadastrar">
+<div class="app">
+  <aside class="menu" id="menu"></aside>
+
+  <main class="conteudo">
+    <div class="cabecalho__titulos">
+      <nav class="caminho" aria-label="Caminho"><a href="/">Acervo</a> / Cadastrar roupa</nav>
+      <h1 class="titulo">Cadastrar roupa</h1>
+      <p class="texto-suave">Essas informações aparecem no acervo e na tela de aluguel.</p>
+    </div>
+
+    <form class="duas-colunas" id="formulario" novalidate>
+      <section class="coluna-fotos" aria-labelledby="titulo-fotos">
+        <h2 class="rotulo" id="titulo-fotos">Fotos</h2>
+        <label class="area-fotos" id="area-fotos" for="fotos">
+          <svg width="40" height="40" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="9" width="30" height="24" rx="4"/><circle cx="20" cy="21" r="6"/><path d="M14 9l2-4h8l2 4"/></svg>
+          <span class="area-fotos__titulo">Arraste as fotos aqui</span>
+          <span class="legenda" id="texto-fotos">ou escolha do computador</span>
+          <input class="area-fotos__entrada" id="fotos" type="file" accept="image/png, image/jpeg" multiple data-entrada="fotos" aria-describedby="erro-fotos">
+        </label>
+        <div class="miniaturas" id="miniaturas"></div>
+        <p class="campo__erro" id="erro-fotos" data-erro="fotos" hidden></p>
+        <p class="legenda">A primeira foto vira a capa da peça no acervo.</p>
+      </section>
+
+      <div class="coluna-formulario formulario">
+        <div class="campo">
+          <label class="campo__rotulo" for="nome">Nome da peça</label>
+          <input class="entrada" id="nome" type="text" maxlength="120" placeholder="Ex.: Vestido longo Serena" autocomplete="off" data-entrada="nome" aria-describedby="erro-nome">
+          <p class="campo__erro" id="erro-nome" data-erro="nome" hidden></p>
+        </div>
+
+        <div class="grupo">
+          <div class="campo">
+            <label class="campo__rotulo" for="categoria">Categoria</label>
+            <select class="entrada" id="categoria" data-entrada="categoria" aria-describedby="erro-categoria"></select>
+            <p class="campo__erro" id="erro-categoria" data-erro="categoria" hidden></p>
+          </div>
+          <div class="campo">
+            <label class="campo__rotulo" for="ocasiao">Ocasião</label>
+            <select class="entrada" id="ocasiao" data-entrada="ocasiao" aria-describedby="erro-ocasiao"></select>
+            <p class="campo__erro" id="erro-ocasiao" data-erro="ocasiao" hidden></p>
+          </div>
+        </div>
+
+        <div class="campo">
+          <span class="campo__rotulo" id="rotulo-tamanho">Tamanho</span>
+          <div class="chips" role="group" id="tamanhos" tabindex="-1" aria-labelledby="rotulo-tamanho" aria-describedby="erro-tamanho" data-entrada="tamanho"></div>
+          <p class="campo__erro" id="erro-tamanho" data-erro="tamanho" hidden></p>
+        </div>
+
+        <div class="grupo">
+          <div class="campo">
+            <label class="campo__rotulo" for="cor">Cor</label>
+            <input class="entrada" id="cor" type="text" maxlength="60" placeholder="Ex.: Azul serenata" data-entrada="cor" aria-describedby="erro-cor">
+            <p class="campo__erro" id="erro-cor" data-erro="cor" hidden></p>
+          </div>
+          <div class="campo">
+            <label class="campo__rotulo" for="tecido">Tecido</label>
+            <input class="entrada" id="tecido" type="text" maxlength="60" placeholder="Ex.: Crepe de seda" data-entrada="tecido" aria-describedby="erro-tecido">
+            <p class="campo__erro" id="erro-tecido" data-erro="tecido" hidden></p>
+          </div>
+        </div>
+
+        <div class="campo">
+          <div class="caracteristicas__topo">
+            <span class="campo__rotulo" id="rotulo-caracteristicas">Características</span>
+            <span class="legenda" id="contagem-caracteristicas" aria-live="polite"></span>
+          </div>
+          <div class="chips" role="group" id="caracteristicas" tabindex="-1" aria-labelledby="rotulo-caracteristicas" aria-describedby="erro-caracteristicas" data-entrada="caracteristicas"></div>
+          <p class="campo__erro" id="erro-caracteristicas" data-erro="caracteristicas" hidden></p>
+          <div class="nova-caracteristica">
+            <div class="campo">
+              <label class="campo__rotulo campo__rotulo--leve" for="nova-caracteristica">Outra característica</label>
+              <input class="entrada" id="nova-caracteristica" type="text" maxlength="60" placeholder="Ex.: Cauda removível" autocomplete="off">
+            </div>
+            <button class="botao botao--secundario" type="button" id="adicionar-caracteristica">Adicionar</button>
+          </div>
+        </div>
+
+        <div class="campo">
+          <label class="campo__rotulo" for="cuidados">Cuidados com a peça</label>
+          <textarea class="entrada" id="cuidados" rows="2" maxlength="500" data-entrada="cuidados" aria-describedby="erro-cuidados"></textarea>
+          <p class="campo__erro" id="erro-cuidados" data-erro="cuidados" hidden></p>
+        </div>
+
+        <div class="grupo">
+          <div class="campo">
+            <label class="campo__rotulo" for="diaria">Valor da diária</label>
+            <div class="dinheiro">
+              <span class="dinheiro__prefixo" aria-hidden="true">R$</span>
+              <input class="entrada" id="diaria" type="text" inputmode="decimal" placeholder="0,00" autocomplete="off" data-entrada="valorDiaria" aria-describedby="erro-diaria">
+            </div>
+            <p class="campo__erro" id="erro-diaria" data-erro="valorDiaria" hidden></p>
+          </div>
+          <div class="campo">
+            <label class="campo__rotulo" for="caucao">Caução</label>
+            <div class="dinheiro">
+              <span class="dinheiro__prefixo" aria-hidden="true">R$</span>
+              <input class="entrada" id="caucao" type="text" inputmode="decimal" placeholder="0,00" autocomplete="off" data-entrada="caucao" aria-describedby="erro-caucao">
+            </div>
+            <p class="campo__erro" id="erro-caucao" data-erro="caucao" hidden></p>
+          </div>
+        </div>
+
+        <div id="resultado"></div>
+
+        <div class="acoes-do-formulario">
+          <button class="botao" type="submit" id="salvar">Salvar roupa</button>
+          <a class="botao botao--secundario" href="/">Cancelar</a>
+        </div>
+      </div>
+    </form>
+  </main>
+</div>
+</body>
+</html>
