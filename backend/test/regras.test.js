@@ -1,0 +1,451 @@
+// Testes das regras de negócio. Não precisam de banco de dados.
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  ErroDeNegocio,
+  ErroDeValidacao,
+  dataComSemana,
+  diaDaSemana,
+  diasEntre,
+  ehDataValida,
+  formatarReais,
+  nomeDoMes,
+  paraCentavos,
+  somarDias,
+  somarMeses
+} from '../src/util.js';
+import { acoesDaPeca, fichaDaPeca, filtrosDoAcervo, resumoDoAcervo, situacaoDaPeca, validarPeca } from '../src/regras/pecas.js';
+import { FOTOS_POR_PECA, TAMANHO_MAXIMO_DA_FOTO, validarFotos } from '../src/regras/fotos.js';
+import {
+  cpfValido,
+  formatarTelefone,
+  iniciais,
+  mascararCpf,
+  medidasParaExibir,
+  primeiroNome,
+  resumoDosClientes,
+  situacaoDoCliente,
+  validarCliente
+} from '../src/regras/clientes.js';
+import {
+  acoesPermitidas,
+  calcularValorTotal,
+  compararAlugueis,
+  encontrarConflitos,
+  filtrosDosAlugueis,
+  garantirQuePodeCancelar,
+  garantirQuePodeDevolver,
+  garantirSemConflito,
+  mensagemDeConflito,
+  periodosSeSobrepoem,
+  planejarAluguel,
+  resumoDosAlugueis,
+  situacaoDoAluguel,
+  tituloDosAtrasados,
+  validarPeriodo
+} from '../src/regras/alugueis.js';
+import { montarCalendario, proximaSelecao } from '../src/regras/calendario.js';
+
+function camposDoErro(fn) {
+  try {
+    fn();
+  } catch (erro) {
+    assert.ok(erro instanceof ErroDeValidacao, `esperava ErroDeValidacao, veio ${erro}`);
+    return erro.detalhes.campos;
+  }
+  return assert.fail('esperava um erro de validação');
+}
+
+const HOJE = '2026-11-28';
+const ativo = (dataRetirada, dataDevolucao) => ({ dataRetirada, dataDevolucao, status: 'ativo' });
+
+describe('datas e dinheiro', () => {
+  test('aceita só datas reais no formato AAAA-MM-DD', () => {
+    assert.equal(ehDataValida('2026-12-31'), true);
+    assert.equal(ehDataValida('2026-02-30'), false);
+    assert.equal(ehDataValida('31/12/2026'), false);
+    assert.equal(ehDataValida(undefined), false);
+  });
+
+  test('conta dias entre datas e atravessa a virada do mês', () => {
+    assert.equal(diasEntre('2026-11-28', '2026-12-01'), 3);
+    assert.equal(somarDias('2026-11-30', 1), '2026-12-01');
+  });
+
+  test('formata centavos em reais', () => {
+    assert.equal(formatarReais(18000), 'R$ 180,00');
+    assert.equal(formatarReais(418005), 'R$ 4.180,05');
+  });
+
+  test('lê valores em reais digitados de jeitos diferentes', () => {
+    assert.equal(paraCentavos('180,00'), 18000);
+    assert.equal(paraCentavos('R$ 1.234,56'), 123456);
+    assert.equal(paraCentavos('99.9'), 9990);
+    assert.equal(paraCentavos(180), 18000);
+    assert.equal(paraCentavos('abc'), null);
+    assert.equal(paraCentavos('-5'), null);
+  });
+});
+
+describe('peças', () => {
+  const valida = {
+    nome: '  Vestido longo Serena ',
+    categoria: 'Vestido',
+    ocasiao: 'Casamento',
+    tamanho: 'm',
+    cor: 'Azul serenata',
+    tecido: 'Crepe de seda',
+    caracteristicas: ['Com forro', 'com forro', ' ', 'Bordado à mão'],
+    valorDiaria: '180,00',
+    caucao: '300,00'
+  };
+
+  test('normaliza uma peça válida', () => {
+    const peca = validarPeca(valida);
+    assert.equal(peca.nome, 'Vestido longo Serena');
+    assert.equal(peca.tamanho, 'M');
+    assert.deepEqual(peca.caracteristicas, ['Com forro', 'Bordado à mão']);
+    assert.equal(peca.valorDiariaCentavos, 18000);
+    assert.equal(peca.caucaoCentavos, 30000);
+  });
+
+  test('caução em branco vira zero', () => {
+    assert.equal(validarPeca({ ...valida, caucao: '' }).caucaoCentavos, 0);
+  });
+
+  test('aponta cada campo errado', () => {
+    const campos = camposDoErro(() => validarPeca({ nome: '', categoria: 'Pijama', tamanho: 'XG', valorDiaria: '0' }));
+    assert.deepEqual(Object.keys(campos).sort(), ['categoria', 'nome', 'tamanho', 'valorDiaria']);
+  });
+
+  test('situação: disponível, alugada ou com devolução atrasada', () => {
+    assert.equal(situacaoDaPeca([], HOJE).codigo, 'disponivel');
+    assert.equal(situacaoDaPeca([ativo('2026-12-12', '2026-12-15')], HOJE).codigo, 'disponivel', 'aluguel agendado não tira a peça da loja');
+
+    const alugada = situacaoDaPeca([ativo('2026-11-26', '2026-11-29')], HOJE);
+    assert.deepEqual([alugada.codigo, alugada.texto], ['alugada', 'Alugada até 29/11']);
+
+    const atrasada = situacaoDaPeca([ativo('2026-11-23', '2026-11-26')], HOJE);
+    assert.deepEqual([atrasada.codigo, atrasada.texto], ['atrasada', 'Devolução atrasada desde 26/11']);
+
+    assert.equal(situacaoDaPeca([{ ...ativo('2026-11-23', '2026-11-26'), status: 'devolvido' }], HOJE).codigo, 'disponivel');
+  });
+});
+
+describe('clientes', () => {
+  test('valida CPF pelos dígitos verificadores', () => {
+    assert.equal(cpfValido('111.444.777-35'), true);
+    assert.equal(cpfValido('111.444.777-34'), false);
+    assert.equal(cpfValido('000.000.000-00'), false);
+    assert.equal(cpfValido('123'), false);
+  });
+
+  test('esconde parte do CPF e formata o telefone', () => {
+    assert.equal(mascararCpf('11144477735'), '•••.444.777-••');
+    assert.equal(mascararCpf(null), null);
+    assert.equal(formatarTelefone('11987654321'), '(11) 98765-4321');
+    assert.equal(formatarTelefone('1134567890'), '(11) 3456-7890');
+  });
+
+  test('normaliza um cliente válido', () => {
+    const cliente = validarCliente({
+      nome: ' Marina Albuquerque ',
+      telefone: '(11) 98765-4321',
+      cpf: '111.444.777-35',
+      email: 'Marina@Exemplo.com',
+      bustoCm: '88,5',
+      alturaM: '1,65'
+    });
+    assert.deepEqual(cliente, {
+      nome: 'Marina Albuquerque',
+      telefone: '11987654321',
+      cpf: '11144477735',
+      email: 'marina@exemplo.com',
+      bustoCm: 88.5,
+      cinturaCm: null,
+      quadrilCm: null,
+      alturaM: 1.65
+    });
+  });
+
+  test('exige nome e telefone e recusa CPF, e-mail e medidas inválidos', () => {
+    const campos = camposDoErro(() => validarCliente({ nome: ' ', telefone: '123', cpf: '111.444.777-34', email: 'sem-arroba', alturaM: '3' }));
+    assert.deepEqual(Object.keys(campos).sort(), ['alturaM', 'cpf', 'email', 'nome', 'telefone']);
+  });
+
+  test('mostra as medidas com unidade', () => {
+    const medidas = medidasParaExibir({ bustoCm: 88.5, cinturaCm: null, quadrilCm: 96, alturaM: 1.65 });
+    assert.deepEqual(medidas.map((m) => m.texto), ['88,5 cm', '—', '96 cm', '1,65 m']);
+  });
+
+  test('a situação do cliente segue o aluguel mais urgente', () => {
+    assert.equal(situacaoDoCliente(['agendado', 'atrasado', 'devolvido']).texto, 'Devolução atrasada');
+    assert.equal(situacaoDoCliente(['agendado', 'em_andamento']).texto, 'Com peça em mãos');
+    assert.equal(situacaoDoCliente(['devolvido']).texto, 'Sem aluguel ativo');
+  });
+});
+
+describe('aluguéis', () => {
+  test('aceita um período válido e conta os dias com retirada e devolução', () => {
+    assert.deepEqual(
+      validarPeriodo({ dataRetirada: '2026-12-17', dataDevolucao: '2026-12-19' }, HOJE),
+      { dataRetirada: '2026-12-17', dataDevolucao: '2026-12-19', dias: 3 }
+    );
+    assert.equal(validarPeriodo({ dataRetirada: HOJE, dataDevolucao: HOJE }, HOJE).dias, 1);
+  });
+
+  test('recusa devolução antes da retirada, retirada no passado e aluguel longo demais', () => {
+    assert.ok(camposDoErro(() => validarPeriodo({ dataRetirada: '2026-12-19', dataDevolucao: '2026-12-17' }, HOJE)).dataDevolucao);
+    assert.ok(camposDoErro(() => validarPeriodo({ dataRetirada: '2026-11-27', dataDevolucao: '2026-11-30' }, HOJE)).dataRetirada);
+    assert.ok(camposDoErro(() => validarPeriodo({ dataRetirada: '2026-12-01', dataDevolucao: '2026-12-31' }, HOJE)).dataDevolucao);
+    assert.ok(camposDoErro(() => validarPeriodo({ dataRetirada: '17/12/2026', dataDevolucao: '' }, HOJE)).dataRetirada);
+  });
+
+  test('dias de retirada e devolução contam como ocupados', () => {
+    const reservado = ativo('2026-12-12', '2026-12-15');
+    assert.equal(periodosSeSobrepoem({ dataRetirada: '2026-12-15', dataDevolucao: '2026-12-17' }, reservado), true);
+    assert.equal(periodosSeSobrepoem({ dataRetirada: '2026-12-10', dataDevolucao: '2026-12-12' }, reservado), true);
+    assert.equal(periodosSeSobrepoem({ dataRetirada: '2026-12-16', dataDevolucao: '2026-12-18' }, reservado), false);
+  });
+
+  test('só aluguéis ativos bloqueiam a peça', () => {
+    const lista = [
+      ativo('2026-12-12', '2026-12-15'),
+      { ...ativo('2026-12-16', '2026-12-18'), status: 'cancelado' },
+      ativo('2026-12-24', '2026-12-27')
+    ];
+    const conflitos = encontrarConflitos({ dataRetirada: '2026-12-14', dataDevolucao: '2026-12-25' }, lista);
+    assert.deepEqual(conflitos.map((c) => c.dataRetirada), ['2026-12-12', '2026-12-24']);
+    assert.equal(
+      mensagemDeConflito(conflitos),
+      'Essa peça já está alugada de 12/12 a 15/12 e de 24/12 a 27/12. Escolha um período que não passe por esses dias.'
+    );
+  });
+
+  test('impede alugar uma peça num período ocupado', () => {
+    const ocupado = [ativo('2026-12-12', '2026-12-15')];
+    assert.throws(
+      () => garantirSemConflito({ dataRetirada: '2026-12-14', dataDevolucao: '2026-12-16' }, ocupado),
+      (erro) => erro instanceof ErroDeNegocio && erro.status === 409 && erro.codigo === 'periodo_indisponivel'
+    );
+    assert.doesNotThrow(() => garantirSemConflito({ dataRetirada: '2026-12-16', dataDevolucao: '2026-12-18' }, ocupado));
+  });
+
+  test('valor é a diária vezes os dias', () => {
+    assert.equal(calcularValorTotal(18000, 3), 54000);
+  });
+
+  test('situação do aluguel conforme o dia de hoje', () => {
+    const casos = [
+      [ativo('2026-12-12', '2026-12-15'), 'agendado', 'Retirada em 12/12'],
+      [ativo('2026-11-26', '2026-11-29'), 'em_andamento', 'Devolve amanhã'],
+      [ativo('2026-11-28', '2026-11-28'), 'em_andamento', 'Devolve hoje'],
+      [ativo('2026-11-28', '2026-12-01'), 'em_andamento', 'Devolve em 01/12'],
+      [ativo('2026-11-23', '2026-11-26'), 'atrasado', 'Há 2 dias'],
+      [{ ...ativo('2026-11-14', '2026-11-16'), status: 'devolvido', devolvidoEm: '2026-11-16' }, 'devolvido', 'Devolvido em 16/11'],
+      [{ ...ativo('2026-12-01', '2026-12-03'), status: 'cancelado' }, 'cancelado', '']
+    ];
+    for (const [aluguel, codigo, detalhe] of casos) {
+      const situacao = situacaoDoAluguel(aluguel, HOJE);
+      assert.deepEqual([situacao.codigo, situacao.detalhe], [codigo, detalhe]);
+    }
+  });
+
+  test('devolução só depois da retirada e cancelamento só antes', () => {
+    const agendado = ativo('2026-12-12', '2026-12-15');
+    const emAndamento = ativo('2026-11-26', '2026-11-29');
+    assert.deepEqual(acoesPermitidas(agendado, HOJE), { registrarDevolucao: false, cancelar: true });
+    assert.deepEqual(acoesPermitidas(emAndamento, HOJE), { registrarDevolucao: true, cancelar: false });
+    assert.throws(() => garantirQuePodeDevolver(agendado, HOJE), { codigo: 'aluguel_nao_iniciado' });
+    assert.throws(() => garantirQuePodeCancelar(emAndamento, HOJE), { codigo: 'aluguel_iniciado' });
+    assert.throws(() => garantirQuePodeDevolver({ ...emAndamento, status: 'devolvido' }, HOJE), { codigo: 'aluguel_encerrado' });
+  });
+
+  test('lista com atrasados primeiro e devolvidos por último', () => {
+    const itens = [
+      ['devolvido', '2026-11-14'],
+      ['agendado', '2026-12-17'],
+      ['atrasado', '2026-11-23'],
+      ['agendado', '2026-12-12'],
+      ['em_andamento', '2026-11-26']
+    ].map(([codigo, dataRetirada]) => ({ situacao: { codigo }, dataRetirada }));
+    assert.deepEqual(
+      itens.sort(compararAlugueis).map((i) => `${i.situacao.codigo} ${i.dataRetirada}`),
+      ['atrasado 2026-11-23', 'em_andamento 2026-11-26', 'agendado 2026-12-12', 'agendado 2026-12-17', 'devolvido 2026-11-14']
+    );
+  });
+
+  test('resumo, aviso de atraso e filtros da lista', () => {
+    const contagem = { total: 10, atrasado: 1, em_andamento: 2, agendado: 3, devolvido: 4, cancelado: 0 };
+    assert.equal(resumoDosAlugueis(contagem), '10 aluguéis · 3 peças fora da loja · 3 agendados');
+    assert.equal(
+      resumoDosAlugueis({ total: 1, atrasado: 0, em_andamento: 1, agendado: 0, devolvido: 0, cancelado: 0 }),
+      '1 aluguel · 1 peça fora da loja · nenhum agendado'
+    );
+    assert.equal(resumoDosAlugueis({ total: 0, atrasado: 0, em_andamento: 0, agendado: 0, devolvido: 0, cancelado: 0 }), 'Nenhum aluguel ainda');
+    assert.equal(tituloDosAtrasados(1), '1 devolução atrasada');
+    assert.equal(tituloDosAtrasados(2), '2 devoluções atrasadas');
+
+    const filtros = filtrosDosAlugueis(contagem, 'atrasado');
+    assert.deepEqual(
+      filtros.map((f) => `${f.id} ${f.rotulo} ${f.quantidade}${f.ativo ? ' *' : ''}`),
+      ['todos Todos 10', 'atrasado Atrasados 1 *', 'em_andamento Em andamento 2', 'agendado Agendados 3', 'devolvido Devolvidos 4']
+    );
+    assert.equal(filtrosDosAlugueis(contagem).find((f) => f.ativo).id, 'todos', 'sem filtro, Todos fica marcado');
+    assert.ok(filtrosDosAlugueis({ ...contagem, cancelado: 2 }).some((f) => f.id === 'cancelado'), 'Cancelados só aparece quando existe algum');
+  });
+});
+
+describe('datas para as telas', () => {
+  test('dia da semana, nome do mês e data com a semana', () => {
+    assert.equal(diaDaSemana('2026-12-01'), 2, 'terça-feira');
+    assert.equal(diaDaSemana('2026-12-12'), 6, 'sábado');
+    assert.equal(nomeDoMes('2026-12'), 'Dezembro de 2026');
+    assert.equal(dataComSemana('2026-12-12'), 'sáb, 12/12/2026');
+  });
+
+  test('soma meses atravessando o ano', () => {
+    assert.equal(somarMeses('2026-12', 1), '2027-01');
+    assert.equal(somarMeses('2026-01', -1), '2025-12');
+  });
+});
+
+describe('textos e ações do acervo', () => {
+  test('resumo e filtros com as quantidades', () => {
+    assert.equal(resumoDoAcervo({ total: 8, disponiveis: 5 }), '8 peças cadastradas · 5 disponíveis hoje');
+    assert.equal(resumoDoAcervo({ total: 1, disponiveis: 1 }), '1 peça cadastrada · 1 disponível hoje');
+    assert.equal(resumoDoAcervo({ total: 0, disponiveis: 0 }), 'Nenhuma peça cadastrada ainda');
+    assert.deepEqual(filtrosDoAcervo({ total: 8, disponiveis: 5, alugadas: 3 }, 'alugada'), [
+      { id: 'todas', rotulo: 'Todas', quantidade: 8, ativo: false },
+      { id: 'disponivel', rotulo: 'Disponíveis', quantidade: 5, ativo: false },
+      { id: 'alugada', rotulo: 'Alugadas', quantidade: 3, ativo: true }
+    ]);
+    assert.equal(filtrosDoAcervo({ total: 8, disponiveis: 5, alugadas: 3 }).find((f) => f.ativo).id, 'todas');
+  });
+
+  test('ficha da peça para o cartão e para o aluguel', () => {
+    assert.deepEqual(
+      fichaDaPeca({ tamanho: 'M', tecido: 'Crepe de seda', cor: 'Azul serenata', valorDiariaCentavos: 18000, caucaoCentavos: 30000 }),
+      { resumo: 'Tamanho M · R$ 180,00 por dia', detalhes: 'Tamanho M · Crepe de seda · Azul serenata', precos: 'R$ 180,00 por dia · caução R$ 300,00' }
+    );
+    assert.deepEqual(
+      fichaDaPeca({ tamanho: 'P', tecido: null, cor: null, valorDiariaCentavos: 9000, caucaoCentavos: 0 }),
+      { resumo: 'Tamanho P · R$ 90,00 por dia', detalhes: 'Tamanho P', precos: 'R$ 90,00 por dia · sem caução' }
+    );
+  });
+
+  test('toda peça pode ser alugada em dias livres, mesmo quando está fora da loja', () => {
+    for (const codigo of ['disponivel', 'alugada', 'atrasada']) {
+      assert.deepEqual(acoesDaPeca({ codigo }), { alugar: true }, codigo);
+    }
+  });
+});
+
+describe('fotos das peças', () => {
+  const jpeg = (bytesExtras = 10) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(bytesExtras)]).toString('base64');
+  const png = () => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(10)]).toString('base64');
+
+  test('aceita JPG e PNG pelo conteúdo do arquivo, na ordem enviada', () => {
+    const fotos = validarFotos([{ conteudo: png() }, { tipo: 'image/png', conteudo: jpeg() }]);
+    assert.deepEqual(fotos.map((f) => f.tipo), ['image/png', 'image/jpeg'], 'o tipo vem dos bytes, não do que o navegador diz');
+    assert.ok(Buffer.isBuffer(fotos[0].conteudo));
+    assert.equal(fotos[1].tamanhoBytes, 14);
+    assert.deepEqual(validarFotos(undefined), []);
+  });
+
+  test('recusa fotos demais, arquivo que não é imagem, foto grande demais e conteúdo ilegível', () => {
+    const demais = Array.from({ length: FOTOS_POR_PECA + 1 }, () => ({ conteudo: jpeg() }));
+    assert.equal(camposDoErro(() => validarFotos(demais)).fotos, 'Envie no máximo 5 fotos.');
+    const pdf = Buffer.from('%PDF-1.7 qualquer coisa').toString('base64');
+    assert.equal(camposDoErro(() => validarFotos([{ conteudo: jpeg() }, { conteudo: pdf }])).fotos, 'A foto 2 não é JPG nem PNG.');
+    assert.equal(camposDoErro(() => validarFotos([{ conteudo: jpeg(TAMANHO_MAXIMO_DA_FOTO) }])).fotos, 'A foto 1 passa de 5 MB. Escolha uma foto menor.');
+    assert.equal(camposDoErro(() => validarFotos([{ conteudo: 'não é base64!' }])).fotos, 'A foto 1 não pôde ser lida. Escolha o arquivo de novo.');
+  });
+});
+
+describe('textos dos clientes', () => {
+  test('iniciais, primeiro nome e resumo da lista', () => {
+    assert.equal(iniciais('Marina Albuquerque'), 'MA');
+    assert.equal(iniciais(' ana  maria  ribeiro '), 'AR');
+    assert.equal(iniciais('Joana'), 'J');
+    assert.equal(primeiroNome(' Marina Albuquerque'), 'Marina');
+    assert.equal(resumoDosClientes({ total: 6, comPecaEmMaos: 3 }), '6 clientes · 3 com peças em mãos');
+    assert.equal(resumoDosClientes({ total: 1, comPecaEmMaos: 1 }), '1 cliente · 1 com peça em mãos');
+    assert.equal(resumoDosClientes({ total: 2, comPecaEmMaos: 0 }), '2 clientes · nenhum com peça em mãos');
+    assert.equal(resumoDosClientes({ total: 0, comPecaEmMaos: 0 }), 'Nenhum cliente cadastrado ainda');
+  });
+});
+
+describe('calendário do novo aluguel', () => {
+  const reservas = [
+    { ...ativo('2026-12-12', '2026-12-15'), cliente: 'Joana Prado' },
+    { ...ativo('2026-12-24', '2026-12-27'), cliente: 'Clara Menezes' },
+    { ...ativo('2026-11-20', '2026-11-22'), cliente: 'Beatriz Lopes' }
+  ];
+
+  test('o primeiro toque escolhe a retirada, o segundo a devolução, e um dia anterior recomeça', () => {
+    assert.deepEqual(proximaSelecao({}, '2026-12-17'), { retirada: '2026-12-17', devolucao: null });
+    assert.deepEqual(proximaSelecao({ retirada: '2026-12-17' }, '2026-12-19'), { retirada: '2026-12-17', devolucao: '2026-12-19' });
+    assert.deepEqual(proximaSelecao({ retirada: '2026-12-17' }, '2026-12-17'), { retirada: '2026-12-17', devolucao: '2026-12-17' });
+    assert.deepEqual(proximaSelecao({ retirada: '2026-12-17' }, '2026-12-10'), { retirada: '2026-12-10', devolucao: null });
+    assert.deepEqual(proximaSelecao({ retirada: '2026-12-17', devolucao: '2026-12-19' }, '2026-12-22'), { retirada: '2026-12-22', devolucao: null });
+  });
+
+  test('monta o mês com dias livres, alugados, escolhidos e em conflito', () => {
+    const calendario = montarCalendario({ mes: '2026-12', hoje: HOJE, reservas, selecao: { retirada: '2026-12-14', devolucao: '2026-12-17' } });
+    assert.equal(calendario.titulo, 'Dezembro de 2026');
+    assert.equal(calendario.diasVazios, 2);
+    assert.equal(calendario.dias.length, 31);
+    const estado = (dia) => calendario.dias[dia - 1].estado;
+    assert.deepEqual([estado(11), estado(12), estado(14), estado(16), estado(24)], ['livre', 'reservado', 'conflito', 'escolhido', 'reservado']);
+    assert.equal(calendario.dias[11].rotulo, '12 de dezembro, sábado, já alugado');
+    assert.deepEqual(calendario.dias[19].aoTocar, { retirada: '2026-12-20', devolucao: null });
+    assert.deepEqual(calendario.reservas.map((r) => r.texto), ['12/12 a 15/12 · Joana Prado', '24/12 a 27/12 · Clara Menezes']);
+    assert.equal(calendario.tituloDasReservas, 'Aluguéis desta peça em dezembro');
+    assert.deepEqual([calendario.anterior, calendario.proximo], ['2026-11', '2027-01']);
+  });
+
+  test('dias que já passaram não podem ser escolhidos e não dá para voltar antes do mês de hoje', () => {
+    const calendario = montarCalendario({ mes: '2026-11', hoje: HOJE, reservas, selecao: {} });
+    const dia27 = calendario.dias[26];
+    assert.deepEqual([dia27.estado, dia27.selecionavel, dia27.aoTocar], ['passado', false, null]);
+    assert.deepEqual([calendario.dias[27].hoje, calendario.dias[27].selecionavel], [true, true]);
+    assert.equal(calendario.anterior, null);
+  });
+
+  test('planeja o aluguel: resumo, valor, conflito e o que falta para confirmar', () => {
+    const peca = { valorDiariaCentavos: 18000, caucaoCentavos: 30000 };
+    const cliente = { id: 1, nome: 'Marina Albuquerque' };
+    const plano = (selecao, extra = {}) => planejarAluguel({ hoje: HOJE, peca, cliente, reservas, selecao, ...extra });
+
+    assert.equal(plano({}, { peca: null }).dica, 'Escolha a peça.');
+    assert.equal(plano({}).dica, 'Escolha o dia da retirada.');
+    const soRetirada = plano({ retirada: '2026-12-17' });
+    assert.deepEqual(
+      [soRetirada.resumo.retirada, soRetirada.resumo.devolucao, soRetirada.resumo.valor, soRetirada.dica],
+      ['qui, 17/12/2026', 'Escolha no calendário', '—', 'Agora escolha o dia da devolução.']
+    );
+    assert.equal(plano({ retirada: '2026-12-17', devolucao: '2026-12-19' }, { cliente: null }).dica, 'Escolha o cliente para confirmar.');
+
+    const pronto = plano({ retirada: '2026-12-17', devolucao: '2026-12-19' });
+    assert.deepEqual(pronto.resumo, {
+      retirada: 'qui, 17/12/2026',
+      devolucao: 'sáb, 19/12/2026',
+      valorRotulo: '3 dias × R$ 180,00',
+      valor: 'R$ 540,00',
+      caucao: 'R$ 300,00'
+    });
+    assert.deepEqual([pronto.podeConfirmar, pronto.conflito, pronto.erro], [true, null, null]);
+    assert.equal(pronto.dica, 'Os dias escolhidos ficam bloqueados para outros clientes.');
+
+    const emConflito = plano({ retirada: '2026-12-14', devolucao: '2026-12-17' });
+    assert.equal(emConflito.podeConfirmar, false);
+    assert.match(emConflito.conflito.mensagem, /12\/12 a 15\/12/);
+    assert.equal(emConflito.dica, 'Mude as datas para liberar a confirmação.');
+
+    const longo = plano({ retirada: '2026-12-01', devolucao: '2026-12-31' });
+    assert.equal(longo.erro.mensagem, 'Um aluguel pode durar no máximo 30 dias.');
+    assert.equal(longo.podeConfirmar, false);
+  });
+});

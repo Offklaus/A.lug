@@ -1,0 +1,21 @@
+{
+  "name": "alug-backend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "API do A.lug, sistema de aluguel de roupas de uma loja",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/server.js",
+    "dev": "node --env-file-if-exists=.env --watch src/server.js",
+    "db:migrar": "node --env-file-if-exists=.env src/db.js migrar",
+    "db:semear": "node --env-file-if-exists=.env src/db.js semear",
+    "test": "node --env-file-if-exists=.env --test --test-concurrency=1 \"test/*.test.js\""
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "pg": "^8.13.1"
+  }
+}

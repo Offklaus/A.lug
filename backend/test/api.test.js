@@ -1,0 +1,201 @@
+// Testes da API com um PostgreSQL de verdade.
+// Só rodam com TEST_DATABASE_URL definido, e apagam esse banco a cada execução.
+import { after, before, describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { criarApp } from '../src/app.js';
+import { criarPool, migrar } from '../src/db.js';
+
+const URL_DO_BANCO = process.env.TEST_DATABASE_URL;
+const HOJE = '2026-12-01';
+const MOTIVO_PARA_PULAR = 'defina TEST_DATABASE_URL em backend/.env para rodar os testes com banco';
+
+describe('API com banco de dados', { skip: URL_DO_BANCO ? false : MOTIVO_PARA_PULAR }, () => {
+  let pool;
+  let servidor;
+  let base;
+  let pecaId;
+  let clienteId;
+
+  before(async () => {
+    const nomeDoBanco = new URL(URL_DO_BANCO).pathname.slice(1);
+    if (!nomeDoBanco.endsWith('_test')) {
+      throw new Error(`Por segurança, os testes apagam o banco e só rodam num banco terminado em _test (recebido: ${nomeDoBanco}).`);
+    }
+    pool = criarPool(URL_DO_BANCO);
+    await pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
+    await migrar(pool);
+    const app = criarApp({ pool, hoje: () => HOJE });
+    await new Promise((pronto) => {
+      servidor = app.listen(0, '127.0.0.1', pronto);
+    });
+    base = `http://127.0.0.1:${servidor.address().port}/api`;
+  });
+
+  after(async () => {
+    if (servidor) await new Promise((fim) => servidor.close(fim));
+    if (pool) await pool.end();
+  });
+
+  async function chamar(metodo, caminho, corpo) {
+    const resposta = await fetch(base + caminho, {
+      method: metodo,
+      headers: corpo ? { 'content-type': 'application/json' } : {},
+      body: corpo ? JSON.stringify(corpo) : undefined
+    });
+    return { status: resposta.status, corpo: await resposta.json() };
+  }
+
+  const alugar = (dataRetirada, dataDevolucao) => chamar('POST', '/alugueis', { pecaId, clienteId, dataRetirada, dataDevolucao });
+
+  test('cadastra uma peça e ela entra no acervo como Disponível', async () => {
+    const { status, corpo } = await chamar('POST', '/pecas', {
+      nome: 'Vestido longo Serena', categoria: 'Vestido', tamanho: 'M', valorDiaria: '180,00', caucao: '300,00', caracteristicas: ['Com forro']
+    });
+    assert.equal(status, 201);
+    assert.equal(corpo.peca.valorDiaria, 'R$ 180,00');
+    pecaId = corpo.peca.id;
+
+    const acervo = await chamar('GET', '/pecas');
+    assert.equal(acervo.corpo.resumo.disponiveis, 1);
+    assert.equal(acervo.corpo.pecas[0].situacao.texto, 'Disponível');
+  });
+
+  test('recusa peça sem nome e diz qual campo corrigir', async () => {
+    const { status, corpo } = await chamar('POST', '/pecas', { categoria: 'Vestido', tamanho: 'M', valorDiaria: '100' });
+    assert.equal(status, 422);
+    assert.ok(corpo.erro.campos.nome);
+  });
+
+  test('cadastra peça com foto: a primeira vira a capa e a API serve a imagem', async () => {
+    const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from('foto de teste')]);
+    const { status, corpo } = await chamar('POST', '/pecas', {
+      nome: 'Vestido midi Aurora', categoria: 'Vestido', tamanho: 'P', valorDiaria: '150', fotos: [{ conteudo: jpeg.toString('base64') }]
+    });
+    assert.equal(status, 201);
+    assert.match(corpo.peca.capa, /^\/api\/pecas\/\d+\/fotos\/\d+$/);
+
+    const imagem = await fetch(new URL(corpo.peca.capa, base));
+    assert.equal(imagem.headers.get('content-type'), 'image/jpeg');
+    assert.deepEqual(Buffer.from(await imagem.arrayBuffer()), jpeg);
+  });
+
+  test('recusa foto que não é imagem junto com os outros erros e não grava nada', async () => {
+    const antes = (await chamar('GET', '/pecas')).corpo.resumo.total;
+    const { status, corpo } = await chamar('POST', '/pecas', {
+      nome: '', categoria: 'Vestido', tamanho: 'M', valorDiaria: '100', fotos: [{ conteudo: Buffer.from('só texto').toString('base64') }]
+    });
+    assert.equal(status, 422);
+    assert.deepEqual(Object.keys(corpo.erro.campos).sort(), ['fotos', 'nome']);
+    assert.equal((await chamar('GET', '/pecas')).corpo.resumo.total, antes);
+  });
+
+  test('cadastra cliente com o CPF escondido e não aceita CPF repetido', async () => {
+    const dados = { nome: 'Marina Albuquerque', telefone: '(11) 98765-4321', cpf: '111.444.777-35', bustoCm: '88' };
+    const { status, corpo } = await chamar('POST', '/clientes', dados);
+    assert.equal(status, 201);
+    assert.equal(corpo.cliente.cpf, '•••.444.777-••');
+    assert.equal(corpo.cliente.telefone, '(11) 98765-4321');
+    clienteId = corpo.cliente.id;
+
+    const repetido = await chamar('POST', '/clientes', { ...dados, nome: 'Outra pessoa' });
+    assert.equal(repetido.status, 409);
+    assert.equal(repetido.corpo.erro.codigo, 'cpf_ja_cadastrado');
+  });
+
+  test('aluga calculando o valor no backend', async () => {
+    const { status, corpo } = await alugar('2026-12-12', '2026-12-15');
+    assert.equal(status, 201);
+    assert.equal(corpo.aluguel.valorTotal, 'R$ 720,00');
+    assert.equal(corpo.aluguel.situacao.codigo, 'agendado');
+    assert.deepEqual(corpo.aluguel.acoes, { registrarDevolucao: false, cancelar: true });
+    assert.match(corpo.mensagem, /Marina Albuquerque, de 12\/12 a 15\/12/);
+  });
+
+  test('não deixa alugar a mesma peça em dias já alugados', async () => {
+    for (const [inicio, fim] of [['2026-12-14', '2026-12-16'], ['2026-12-15', '2026-12-17'], ['2026-12-10', '2026-12-20']]) {
+      const { status, corpo } = await alugar(inicio, fim);
+      assert.equal(status, 409, `${inicio} a ${fim}`);
+      assert.equal(corpo.erro.codigo, 'periodo_indisponivel');
+      assert.match(corpo.erro.mensagem, /12\/12 a 15\/12/);
+    }
+    assert.equal((await alugar('2026-12-16', '2026-12-18')).status, 201);
+  });
+
+  test('dois pedidos ao mesmo tempo para os mesmos dias: só um passa', async () => {
+    const respostas = await Promise.all([alugar('2026-12-24', '2026-12-25'), alugar('2026-12-24', '2026-12-25')]);
+    assert.deepEqual(respostas.map((r) => r.status).sort(), [201, 409]);
+  });
+
+  test('simulação mostra conflito ou valor antes de confirmar', async () => {
+    const ocupado = await chamar('POST', '/alugueis/simulacao', { pecaId, dataRetirada: '2026-12-13', dataDevolucao: '2026-12-13' });
+    assert.equal(ocupado.status, 200);
+    assert.equal(ocupado.corpo.disponivel, false);
+    assert.equal(ocupado.corpo.conflitos.length, 1);
+
+    const livre = await chamar('POST', '/alugueis/simulacao', { pecaId, dataRetirada: '2026-12-20', dataDevolucao: '2026-12-21' });
+    assert.equal(livre.corpo.disponivel, true);
+    assert.equal(livre.corpo.valorTotal, 'R$ 360,00');
+  });
+
+  test('tela de novo aluguel: calendário, valor, conflito e liberação do botão vêm prontos', async () => {
+    const ocupado = await chamar('GET', `/alugueis/novo?peca=${pecaId}&cliente=${clienteId}&retirada=2026-12-14&devolucao=2026-12-16`);
+    assert.equal(ocupado.status, 200);
+    assert.equal(ocupado.corpo.calendario.titulo, 'Dezembro de 2026');
+    assert.equal(ocupado.corpo.calendario.dias[11].estado, 'reservado');
+    assert.equal(ocupado.corpo.calendario.dias[13].estado, 'conflito');
+    assert.equal(ocupado.corpo.podeConfirmar, false);
+    assert.match(ocupado.corpo.conflito.mensagem, /12\/12 a 15\/12/);
+
+    const livre = await chamar('GET', `/alugueis/novo?peca=${pecaId}&cliente=${clienteId}&retirada=2026-12-20&devolucao=2026-12-21`);
+    assert.equal(livre.corpo.podeConfirmar, true);
+    assert.equal(livre.corpo.resumo.valor, 'R$ 360,00');
+    assert.equal(livre.corpo.cliente.nome, 'Marina Albuquerque');
+    assert.equal(livre.corpo.peca.ficha.detalhes, 'Tamanho M');
+
+    const semPeca = await chamar('GET', '/alugueis/novo');
+    assert.deepEqual([semPeca.corpo.peca, semPeca.corpo.calendario, semPeca.corpo.dica], [null, null, 'Escolha a peça.']);
+  });
+
+  test('recusa retirada num dia que já passou', async () => {
+    const { status, corpo } = await alugar('2026-11-30', '2026-12-02');
+    assert.equal(status, 422);
+    assert.ok(corpo.erro.campos.dataRetirada);
+  });
+
+  test('cancelar libera os dias e devolver só depois da retirada', async () => {
+    const { corpo: lista } = await chamar('GET', '/alugueis?situacao=agendado');
+    const doDia16 = lista.alugueis.find((a) => a.dataRetirada === '2026-12-16');
+
+    const devolucao = await chamar('POST', `/alugueis/${doDia16.id}/devolucao`);
+    assert.equal(devolucao.status, 409);
+    assert.equal(devolucao.corpo.erro.codigo, 'aluguel_nao_iniciado');
+
+    assert.equal((await chamar('POST', `/alugueis/${doDia16.id}/cancelamento`)).status, 200);
+    assert.equal((await alugar('2026-12-16', '2026-12-18')).status, 201);
+  });
+
+  test('mostra a devolução atrasada no acervo, na lista e no cliente, e registra a devolução', async () => {
+    const { rows: [atrasado] } = await pool.query(
+      `INSERT INTO alugueis (peca_id, cliente_id, data_retirada, data_devolucao, valor_diaria_centavos, valor_total_centavos)
+       VALUES ($1, $2, '2026-11-25', '2026-11-28', 18000, 72000) RETURNING id`,
+      [pecaId, clienteId]
+    );
+
+    const acervo = await chamar('GET', '/pecas');
+    assert.equal(acervo.corpo.pecas[0].situacao.texto, 'Devolução atrasada desde 28/11');
+
+    const { corpo } = await chamar('GET', '/alugueis');
+    assert.equal(corpo.alugueis[0].id, atrasado.id);
+    assert.equal(corpo.resumo.atrasado, 1);
+    assert.equal(corpo.atrasados[0].texto, 'Vestido longo Serena, com Marina Albuquerque, devia ter voltado em 28/11 (há 3 dias).');
+
+    const cliente = await chamar('GET', `/clientes/${clienteId}`);
+    assert.equal(cliente.corpo.cliente.situacao.texto, 'Devolução atrasada');
+
+    const devolvido = await chamar('POST', `/alugueis/${atrasado.id}/devolucao`);
+    assert.equal(devolvido.status, 200);
+    assert.equal(devolvido.corpo.aluguel.situacao.detalhe, 'Devolvido em 01/12');
+    assert.equal((await chamar('GET', '/pecas')).corpo.pecas[0].situacao.codigo, 'disponivel');
+  });
+});

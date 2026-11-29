@@ -1,0 +1,75 @@
+// Monta a API. Recebe o pool do banco e a função que diz que dia é hoje (os testes fixam o dia).
+import { fileURLToPath } from 'node:url';
+import express from 'express';
+
+import { rotasDeAlugueis } from './rotas/alugueis.js';
+import { rotasDeClientes } from './rotas/clientes.js';
+import { LIMITE_DO_CADASTRO_DE_PECA, rotasDePecas } from './rotas/pecas.js';
+import { ErroDeNegocio, hojeNaLoja } from './util.js';
+
+// As telas são geradas pelo Vite (frontend: npm run build) e o backend publica o resultado.
+const PASTA_DAS_TELAS = fileURLToPath(new URL('../../frontend/dist/', import.meta.url));
+
+// As telas só carregam arquivos do próprio sistema, as fontes do Google e a prévia local das fotos (blob:).
+const POLITICA_DE_CONTEUDO = [
+  "default-src 'self'",
+  "style-src 'self' https://fonts.googleapis.com",
+  'font-src https://fonts.gstatic.com',
+  "img-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'"
+].join('; ');
+
+export function criarApp({ pool, hoje = () => hojeNaLoja() }) {
+  const app = express();
+  app.disable('x-powered-by');
+  app.use((req, res, proximo) => {
+    res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Content-Security-Policy': POLITICA_DE_CONTEUDO });
+    proximo();
+  });
+  // O cadastro de peça leva as fotos junto, então só ele aceita um corpo grande. O resto fica em 100 kb.
+  app.post('/api/pecas', express.json({ limit: LIMITE_DO_CADASTRO_DE_PECA }));
+  app.use(express.json({ limit: '100kb' }));
+
+  const contexto = { pool, hoje };
+
+  app.get('/api/saude', async (req, res) => {
+    await pool.query('SELECT 1');
+    res.json({ ok: true, hoje: hoje() });
+  });
+  app.use('/api/pecas', rotasDePecas(contexto));
+  app.use('/api/clientes', rotasDeClientes(contexto));
+  app.use('/api/alugueis', rotasDeAlugueis(contexto));
+  app.use('/api', (req, res) => {
+    res.status(404).json({ erro: { codigo: 'rota_inexistente', mensagem: 'Esse endereço não existe na API.' } });
+  });
+
+  // As telas só mostram o que a API devolve. Sem o build, a página inicial explica o que fazer.
+  app.use(express.static(PASTA_DAS_TELAS));
+  app.get('/', (req, res) => {
+    res.status(503).type('txt').send(
+      'As telas ainda não foram geradas. Rode "npm run build" dentro de frontend/ para publicá-las aqui, '
+      + 'ou "npm run dev" dentro de frontend/ para abrir pelo Vite em http://localhost:5173.'
+    );
+  });
+
+  app.use((erro, req, res, _proximo) => {
+    if (erro instanceof ErroDeNegocio) {
+      res.status(erro.status).json({ erro: { codigo: erro.codigo, mensagem: erro.message, ...erro.detalhes } });
+      return;
+    }
+    if (erro.type === 'entity.parse.failed') {
+      res.status(400).json({ erro: { codigo: 'json_invalido', mensagem: 'O corpo da requisição não é um JSON válido.' } });
+      return;
+    }
+    if (erro.type === 'entity.too.large') {
+      res.status(413).json({ erro: { codigo: 'corpo_grande_demais', mensagem: 'A requisição passou do tamanho permitido.' } });
+      return;
+    }
+    console.error(erro);
+    res.status(500).json({ erro: { codigo: 'erro_interno', mensagem: 'Algo deu errado do nosso lado. Tente de novo em instantes.' } });
+  });
+
+  return app;
+}
