@@ -248,7 +248,7 @@ export function Clientes() {
           {cadastrando && <FormularioDeCliente aoSalvar={aoSalvar} aoCancelar={() => gravar({ novo: '' })} />}
           {!cadastrando && clienteId && <DetalheDoCliente key={clienteId} id={clienteId} mensagem={mensagemDeCadastro} />}
           {!cadastrando && !clienteId && (
-            <p className="texto-suave">{lista.dados ? 'Escolha um cliente na lista para ver os detalhes.' : 'Carregando…'}</p>
+            <p className="texto-suave">{lista.dados ? 'Escolha um cliente na lista para ver os detalhes.' : lista.erro ? '' : 'Carregando…'}</p>
           )}
         </section>
       </div>

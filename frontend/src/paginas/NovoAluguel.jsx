@@ -37,7 +37,7 @@ function EscolhaDePeca({ pecaAtual, aoEscolher, aoManter }) {
         autoFocus={Boolean(pecaAtual)}
         onChange={(evento) => evento.target.value && aoEscolher(evento.target.value)}
       >
-        <option value="">{dados ? 'Escolha a peça' : 'Carregando as peças…'}</option>
+        <option value="">{dados ? 'Escolha a peça' : erro ? '' : 'Carregando as peças…'}</option>
         {dados?.pecas.map((peca) => (
           <option key={peca.id} value={peca.id}>{`${peca.nome} · ${peca.ficha.resumo}`}</option>
         ))}
@@ -320,7 +320,7 @@ export function NovoAluguel() {
             <button className="botao botao--largo" type="button" disabled={enviando || esperandoResposta || !dados?.podeConfirmar} onClick={confirmar}>
               {enviando ? 'Confirmando…' : 'Confirmar aluguel'}
             </button>
-            <p className="legenda" aria-live="polite">{dados?.dica ?? 'Carregando…'}</p>
+            <p className="legenda" aria-live="polite">{dados ? dados.dica : erro ? '' : 'Carregando…'}</p>
           </div>
         </section>
 
