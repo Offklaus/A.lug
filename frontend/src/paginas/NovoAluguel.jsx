@@ -109,7 +109,7 @@ function BuscaDeCliente({ clienteAtual, aoEscolher, aoManter }) {
   );
 }
 
-function Calendario({ calendario, aoTocarDia, aoIrParaMes }) {
+function Calendario({ calendario, ocupado = false, aoTocarDia, aoIrParaMes }) {
   if (!calendario) {
     return (
       <section className="coluna-calendario cartao" aria-labelledby="titulo-mes">
@@ -139,7 +139,7 @@ function Calendario({ calendario, aoTocarDia, aoIrParaMes }) {
       <div className="semana" aria-hidden="true">
         {calendario.cabecalho.map((dia) => <span key={dia}>{dia}</span>)}
       </div>
-      <div className="dias">
+      <div className="dias" aria-busy={ocupado || undefined}>
         {Array.from({ length: calendario.diasVazios }, (_, indice) => <span key={`vazio-${indice}`} aria-hidden="true" />)}
         {calendario.dias.map((dia) => (
           <button
@@ -204,14 +204,47 @@ export function NovoAluguel() {
     gravar({ cliente: id });
   }
 
-  function tocarDia(dia) {
-    if (!dia.aoTocar) return;
-    setAviso(null);
+  // O que cada toque faz vem da API, calculado para a seleção atual. Se a resposta da última
+  // escolha ainda não chegou, o toque espera na fila e é aplicado com a resposta nova, na ordem:
+  // assim, tocar 20 e logo 22 vira retirada 20 e devolução 22, mesmo com a rede lenta.
+  const [toquesNaFila, setToquesNaFila] = useState([]);
+
+  function selecaoDesatualizada() {
+    if (!dados) return true;
+    const noEndereco = new URLSearchParams(window.location.search);
+    return (noEndereco.get('retirada') ?? '') !== (dados.selecao.retirada ?? '')
+      || (noEndereco.get('devolucao') ?? '') !== (dados.selecao.devolucao ?? '');
+  }
+
+  function aplicarToque(data) {
+    const dia = dados?.calendario?.dias.find((d) => d.data === data);
+    if (!dia?.aoTocar) return;
     gravar({ retirada: dia.aoTocar.retirada, devolucao: dia.aoTocar.devolucao ?? '' });
   }
 
+  function tocarDia(dia) {
+    if (!dia.aoTocar) return;
+    setAviso(null);
+    if (toquesNaFila.length > 0 || selecaoDesatualizada()) {
+      setToquesNaFila((fila) => [...fila, dia.data]);
+      return;
+    }
+    aplicarToque(dia.data);
+  }
+
+  useEffect(() => {
+    if (toquesNaFila.length === 0 || selecaoDesatualizada()) return;
+    const [proximo, ...resto] = toquesNaFila;
+    setToquesNaFila(resto);
+    aplicarToque(proximo);
+    // aplicarToque e selecaoDesatualizada leem `dados`, que já está nas dependências.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dados, toquesNaFila]);
+
+  const esperandoResposta = toquesNaFila.length > 0 || (Boolean(dados) && selecaoDesatualizada());
+
   async function confirmar() {
-    if (!dados?.podeConfirmar || enviando) return;
+    if (!dados?.podeConfirmar || enviando || esperandoResposta) return;
     setEnviando(true);
     try {
       const resposta = await api('/alugueis', {
@@ -284,14 +317,16 @@ export function NovoAluguel() {
           )}
 
           <div className="bloco">
-            <button className="botao botao--largo" type="button" disabled={enviando || !dados?.podeConfirmar} onClick={confirmar}>
+            <button className="botao botao--largo" type="button" disabled={enviando || esperandoResposta || !dados?.podeConfirmar} onClick={confirmar}>
               {enviando ? 'Confirmando…' : 'Confirmar aluguel'}
             </button>
             <p className="legenda" aria-live="polite">{dados?.dica ?? 'Carregando…'}</p>
           </div>
         </section>
 
-        {dados && <Calendario calendario={dados.calendario} aoTocarDia={tocarDia} aoIrParaMes={(mes) => gravar({ mes })} />}
+        {dados && (
+          <Calendario calendario={dados.calendario} ocupado={esperandoResposta} aoTocarDia={tocarDia} aoIrParaMes={(mes) => gravar({ mes })} />
+        )}
       </div>
     </main>
   );

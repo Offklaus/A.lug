@@ -35,7 +35,7 @@ Dentro de `backend/`:
 - `npm install`
 - `npm test`: regras de negócio sempre; testes com banco só quando `TEST_DATABASE_URL` está no `.env`.
 - `npm run db:migrar` e `npm run db:semear` (dados de exemplo, só num banco vazio).
-- `npm run dev`: API em http://localhost:3000, junto com as telas do último build do frontend.
+- `npm run dev`: API em http://localhost:3000, junto com as telas do último build do frontend. Escuta só neste computador (`HOST=127.0.0.1`): o sistema ainda não tem login, então não abra para a rede.
 
 Dentro de `frontend/`:
 

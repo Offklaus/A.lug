@@ -4,8 +4,9 @@ import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
-// Em desenvolvimento, as chamadas para /api vão para a API Express (backend: npm run dev).
-const API = 'http://localhost:3000';
+// Em desenvolvimento, as chamadas para /api vão para a API Express (backend: npm run dev),
+// que por padrão só escuta em 127.0.0.1. O endereço é fixo para não depender de "localhost" virar ::1.
+const API = 'http://127.0.0.1:3000';
 
 export default defineConfig({
   root: fileURLToPath(new URL('.', import.meta.url)),
