@@ -18,6 +18,7 @@ import {
 import { acoesDaPeca, fichaDaPeca, filtrosDoAcervo, resumoDoAcervo, situacaoDaPeca, validarPeca } from '../src/regras/pecas.js';
 import { FOTOS_POR_PECA, TAMANHO_MAXIMO_DA_FOTO, validarFotos } from '../src/regras/fotos.js';
 import {
+  combinaComBusca,
   cpfValido,
   formatarTelefone,
   iniciais,
@@ -215,7 +216,7 @@ describe('aluguéis', () => {
       { ...ativo('2026-12-16', '2026-12-18'), status: 'cancelado' },
       ativo('2026-12-24', '2026-12-27')
     ];
-    const conflitos = encontrarConflitos({ dataRetirada: '2026-12-14', dataDevolucao: '2026-12-25' }, lista);
+    const conflitos = encontrarConflitos({ dataRetirada: '2026-12-14', dataDevolucao: '2026-12-25' }, lista, HOJE);
     assert.deepEqual(conflitos.map((c) => c.dataRetirada), ['2026-12-12', '2026-12-24']);
     assert.equal(
       mensagemDeConflito(conflitos),
@@ -226,10 +227,32 @@ describe('aluguéis', () => {
   test('impede alugar uma peça num período ocupado', () => {
     const ocupado = [ativo('2026-12-12', '2026-12-15')];
     assert.throws(
-      () => garantirSemConflito({ dataRetirada: '2026-12-14', dataDevolucao: '2026-12-16' }, ocupado),
+      () => garantirSemConflito({ dataRetirada: '2026-12-14', dataDevolucao: '2026-12-16' }, ocupado, HOJE),
       (erro) => erro instanceof ErroDeNegocio && erro.status === 409 && erro.codigo === 'periodo_indisponivel'
     );
-    assert.doesNotThrow(() => garantirSemConflito({ dataRetirada: '2026-12-16', dataDevolucao: '2026-12-18' }, ocupado));
+    assert.doesNotThrow(() => garantirSemConflito({ dataRetirada: '2026-12-16', dataDevolucao: '2026-12-18' }, ocupado, HOJE));
+  });
+
+  test('aluguel atrasado continua ocupando a peça até ela voltar', () => {
+    const atrasado = ativo('2026-11-23', '2026-11-26'); // devia ter voltado em 26/11; hoje é 28/11
+    const hojeEDepois = { dataRetirada: '2026-11-28', dataDevolucao: '2026-11-30' };
+
+    const conflitos = encontrarConflitos(hojeEDepois, [atrasado], HOJE);
+    assert.equal(conflitos.length, 1);
+    assert.equal(
+      mensagemDeConflito(conflitos),
+      'Essa peça ainda não voltou do aluguel que terminava em 26/11. Escolha um período depois de hoje ou registre a devolução primeiro.'
+    );
+    assert.throws(() => garantirSemConflito(hojeEDepois, [atrasado], HOJE), { codigo: 'periodo_indisponivel' });
+
+    assert.deepEqual(encontrarConflitos({ dataRetirada: '2026-11-29', dataDevolucao: '2026-11-30' }, [atrasado], HOJE), [], 'a partir de amanhã fica livre');
+    assert.deepEqual(encontrarConflitos(hojeEDepois, [{ ...atrasado, status: 'devolvido' }], HOJE), [], 'depois da devolução a peça fica livre');
+
+    const comOutroAluguel = encontrarConflitos({ dataRetirada: '2026-11-28', dataDevolucao: '2026-12-01' }, [atrasado, ativo('2026-11-30', '2026-12-02')], HOJE);
+    assert.equal(
+      mensagemDeConflito(comOutroAluguel),
+      'Essa peça ainda não voltou do aluguel que terminava em 26/11 e já está alugada de 30/11 a 02/12. Escolha um período que não passe por esses dias.'
+    );
   });
 
   test('valor é a diária vezes os dias', () => {
@@ -375,6 +398,18 @@ describe('textos dos clientes', () => {
     assert.equal(resumoDosClientes({ total: 2, comPecaEmMaos: 0 }), '2 clientes · nenhum com peça em mãos');
     assert.equal(resumoDosClientes({ total: 0, comPecaEmMaos: 0 }), 'Nenhum cliente cadastrado ainda');
   });
+
+  test('busca de clientes: CPF só com os 11 dígitos, para não revelar os dígitos escondidos', () => {
+    const cliente = { nome: 'Marina Albuquerque', telefone: '11987654321', cpf: '11144477735' };
+    assert.equal(combinaComBusca(cliente, ''), true);
+    assert.equal(combinaComBusca(cliente, 'marina'), true);
+    assert.equal(combinaComBusca(cliente, 'Albuquérque'), true, 'sem diferença de acento');
+    assert.equal(combinaComBusca(cliente, '98765'), true, 'telefone por trecho');
+    assert.equal(combinaComBusca(cliente, '111.444.777-35'), true, 'CPF completo');
+    assert.equal(combinaComBusca(cliente, '1444777'), false, 'trecho do CPF não serve');
+    assert.equal(combinaComBusca(cliente, '444'), false);
+    assert.equal(combinaComBusca({ ...cliente, cpf: null }, '11144477735'), false);
+  });
 });
 
 describe('calendário do novo aluguel', () => {
@@ -404,6 +439,13 @@ describe('calendário do novo aluguel', () => {
     assert.deepEqual(calendario.reservas.map((r) => r.texto), ['12/12 a 15/12 · Joana Prado', '24/12 a 27/12 · Clara Menezes']);
     assert.equal(calendario.tituloDasReservas, 'Aluguéis desta peça em dezembro');
     assert.deepEqual([calendario.anterior, calendario.proximo], ['2026-11', '2027-01']);
+  });
+
+  test('a peça atrasada aparece ocupada até hoje, com o aviso de que ainda não voltou', () => {
+    const calendario = montarCalendario({ mes: '2026-11', hoje: HOJE, reservas, selecao: {} });
+    assert.equal(calendario.dias[27].estado, 'reservado', 'hoje: a peça de Beatriz ainda não voltou');
+    assert.equal(calendario.dias[28].estado, 'livre');
+    assert.deepEqual(calendario.reservas.map((r) => r.texto), ['20/11 a 22/11 · Beatriz Lopes · ainda não voltou']);
   });
 
   test('dias que já passaram não podem ser escolhidos e não dá para voltar antes do mês de hoje', () => {

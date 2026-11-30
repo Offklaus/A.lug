@@ -101,6 +101,10 @@ describe('API com banco de dados', { skip: URL_DO_BANCO ? false : MOTIVO_PARA_PU
     const repetido = await chamar('POST', '/clientes', { ...dados, nome: 'Outra pessoa' });
     assert.equal(repetido.status, 409);
     assert.equal(repetido.corpo.erro.codigo, 'cpf_ja_cadastrado');
+
+    // Um trecho do CPF não encontra ninguém (revelaria os dígitos escondidos); o CPF completo encontra.
+    assert.equal((await chamar('GET', '/clientes?busca=4447')).corpo.clientes.length, 0);
+    assert.equal((await chamar('GET', '/clientes?busca=111.444.777-35')).corpo.clientes.length, 1);
   });
 
   test('aluga calculando o valor no backend', async () => {
@@ -184,6 +188,11 @@ describe('API com banco de dados', { skip: URL_DO_BANCO ? false : MOTIVO_PARA_PU
 
     const acervo = await chamar('GET', '/pecas');
     assert.equal(acervo.corpo.pecas[0].situacao.texto, 'Devolução atrasada desde 28/11');
+
+    // Enquanto não volta, a peça não pode sair hoje para outro cliente.
+    const enquantoNaoVolta = await alugar(HOJE, '2026-12-02');
+    assert.equal(enquantoNaoVolta.status, 409);
+    assert.match(enquantoNaoVolta.corpo.erro.mensagem, /ainda não voltou do aluguel que terminava em 28\/11/);
 
     const { corpo } = await chamar('GET', '/alugueis');
     assert.equal(corpo.alugueis[0].id, atrasado.id);

@@ -207,7 +207,7 @@ export function rotasDeAlugueis({ pool, hoje }) {
   rotas.post('/simulacao', async (req, res) => {
     const dia = hoje();
     const { peca, periodo } = await validarPedido(pool, req.body ?? {}, dia, { comCliente: false, travarPeca: false });
-    const conflitos = encontrarConflitos(periodo, await alugueisAtivosDaPeca(pool, peca.id));
+    const conflitos = encontrarConflitos(periodo, await alugueisAtivosDaPeca(pool, peca.id), dia);
     const valorTotalCentavos = calcularValorTotal(peca.valor_diaria_centavos, periodo.dias);
 
     res.json({
@@ -229,7 +229,7 @@ export function rotasDeAlugueis({ pool, hoje }) {
     const dia = hoje();
     const criado = await transacao(pool, async (conexao) => {
       const { peca, cliente, periodo } = await validarPedido(conexao, req.body ?? {}, dia, { comCliente: true, travarPeca: true });
-      garantirSemConflito(periodo, await alugueisAtivosDaPeca(conexao, peca.id));
+      garantirSemConflito(periodo, await alugueisAtivosDaPeca(conexao, peca.id), dia);
 
       const valorTotal = calcularValorTotal(peca.valor_diaria_centavos, periodo.dias);
       try {

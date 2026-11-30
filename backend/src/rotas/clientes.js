@@ -3,6 +3,7 @@ import { Router } from 'express';
 
 import { situacaoDoAluguel } from '../regras/alugueis.js';
 import {
+  combinaComBusca,
   formatarTelefone,
   iniciais,
   mascararCpf,
@@ -12,7 +13,7 @@ import {
   situacaoDoCliente,
   validarCliente
 } from '../regras/clientes.js';
-import { Conflito, NaoEncontrado, idDaRota, mesAnoNaLoja, semAcento, soDigitos } from '../util.js';
+import { Conflito, NaoEncontrado, idDaRota, mesAnoNaLoja } from '../util.js';
 import { SELECT_DE_ALUGUEIS, apresentarAluguel } from './alugueis.js';
 
 export function apresentarCliente(linha) {
@@ -76,18 +77,13 @@ export function rotasDeClientes({ pool, hoje }) {
             quantidadeDeAlugueis: codigos.length,
             quantidadeTexto: textoDaQuantidade(codigos.length)
           },
-          busca: { nome: semAcento(linha.nome), telefone: linha.telefone, cpf: linha.cpf ?? '' }
+          busca: { nome: linha.nome, telefone: linha.telefone, cpf: linha.cpf }
         };
       })
       .sort((a, b) => a.cliente.nome.localeCompare(b.cliente.nome, 'pt-BR'));
 
-    const termo = semAcento(req.query.busca);
-    const numeros = soDigitos(req.query.busca);
-    const lista = todos
-      .filter(({ busca }) => !termo
-        || busca.nome.includes(termo)
-        || (numeros.length >= 3 && (busca.telefone.includes(numeros) || busca.cpf.includes(numeros))))
-      .map(({ cliente }) => cliente);
+    const termo = typeof req.query.busca === 'string' ? req.query.busca : '';
+    const lista = todos.filter(({ busca }) => combinaComBusca(busca, termo)).map(({ cliente }) => cliente);
 
     const comPecaEmMaos = todos.filter(({ cliente }) => ['atrasado', 'em_andamento'].includes(cliente.situacao.codigo)).length;
     const resumo = { total: todos.length, comPecaEmMaos };

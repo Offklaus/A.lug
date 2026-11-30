@@ -1,5 +1,6 @@
 // Calendário da tela de novo aluguel: o estado de cada dia e o que acontece quando ele é tocado.
 import { dataCurta, diaDaSemana, diaPorExtenso, diasDoMes, ehDataValida, mesPorExtenso, nomeDoMes, somarMeses } from '../util.js';
+import { periodoOcupado } from './alugueis.js';
 
 // Primeiro toque escolhe a retirada; o segundo, num dia igual ou depois dela, escolhe a devolução.
 // Qualquer outro toque recomeça a escolha pela retirada.
@@ -24,7 +25,8 @@ function estaReservado(data, reservas) {
 
 // mes: 'AAAA-MM'; reservas: aluguéis da peça com o nome do cliente; selecao: { retirada, devolucao }.
 export function montarCalendario({ mes, hoje, reservas = [], selecao = {} }) {
-  const ativas = reservas.filter((r) => r.status === 'ativo');
+  // A peça atrasada continua ocupada até hoje (periodoOcupado), com as datas originais no texto.
+  const ativas = reservas.filter((r) => r.status === 'ativo').map((r) => ({ ...periodoOcupado(r, hoje), original: r }));
   const retirada = ehDataValida(selecao.retirada) ? selecao.retirada : null;
   const fimEscolhido = ehDataValida(selecao.devolucao) ? selecao.devolucao : retirada;
   const temPeriodo = Boolean(retirada && fimEscolhido && retirada <= fimEscolhido);
@@ -55,7 +57,9 @@ export function montarCalendario({ mes, hoje, reservas = [], selecao = {} }) {
   const doMes = ativas
     .filter((r) => r.dataRetirada <= ultimo && primeiro <= r.dataDevolucao)
     .sort((a, b) => a.dataRetirada.localeCompare(b.dataRetirada))
-    .map((r) => ({ texto: `${dataCurta(r.dataRetirada)} a ${dataCurta(r.dataDevolucao)} · ${r.cliente}` }));
+    .map((r) => ({
+      texto: `${dataCurta(r.original.dataRetirada)} a ${dataCurta(r.original.dataDevolucao)} · ${r.cliente}${r.atrasadoDesde ? ' · ainda não voltou' : ''}`
+    }));
 
   const nome = mesPorExtenso(mes);
   return {

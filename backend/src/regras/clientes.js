@@ -1,5 +1,16 @@
 // Regras dos clientes da loja.
-import { ErroDeValidacao, formatarNumero, paraNumero, plural, soDigitos } from '../util.js';
+import { ErroDeValidacao, formatarNumero, paraNumero, plural, semAcento, soDigitos } from '../util.js';
+
+// Busca por nome, por trecho do telefone ou pelo CPF completo. Trecho de CPF não vale:
+// serviria para descobrir os dígitos que a API esconde.
+export function combinaComBusca(cliente, busca) {
+  const termo = semAcento(busca);
+  if (!termo) return true;
+  if (semAcento(cliente.nome).includes(termo)) return true;
+  const numeros = soDigitos(busca);
+  if (numeros.length >= 3 && soDigitos(cliente.telefone).includes(numeros)) return true;
+  return numeros.length === 11 && soDigitos(cliente.cpf) === numeros;
+}
 
 function texto(valor) {
   return typeof valor === 'string' ? valor.trim() : '';

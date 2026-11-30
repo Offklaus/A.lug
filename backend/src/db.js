@@ -16,8 +16,12 @@ pg.types.setTypeParser(TIPO_BIGINT, (valor) => Number(valor));
 
 const PASTA_DB = fileURLToPath(new URL('../db/', import.meta.url));
 
+// Sem o handler de 'error', uma conexão ociosa que cai (o PostgreSQL reiniciou, por exemplo)
+// derrubaria o processo inteiro. O pool descarta essa conexão e abre outra no próximo pedido.
 export function criarPool(connectionString) {
-  return new pg.Pool({ connectionString });
+  const pool = new pg.Pool({ connectionString });
+  pool.on('error', (erro) => console.error(`Conexão com o banco perdida: ${erro.message}`));
+  return pool;
 }
 
 export async function transacao(pool, trabalho) {

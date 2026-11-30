@@ -25,20 +25,36 @@ export function periodosSeSobrepoem(a, b) {
   return a.dataRetirada <= b.dataDevolucao && b.dataRetirada <= a.dataDevolucao;
 }
 
+// Um aluguel ativo e atrasado continua ocupando a peça enquanto ela não volta: no mínimo até hoje.
+export function periodoOcupado(aluguel, hoje) {
+  const atrasado = aluguel.status === 'ativo' && aluguel.dataRetirada <= hoje && aluguel.dataDevolucao < hoje;
+  return atrasado ? { ...aluguel, dataDevolucao: hoje, atrasadoDesde: aluguel.dataDevolucao } : aluguel;
+}
+
 // Só aluguéis ativos ocupam a peça. Devolvidos e cancelados liberam os dias.
-export function encontrarConflitos(periodo, alugueisDaPeca) {
+export function encontrarConflitos(periodo, alugueisDaPeca, hoje) {
+  if (!hoje) throw new Error('encontrarConflitos precisa saber que dia é hoje.');
   return alugueisDaPeca
-    .filter((aluguel) => aluguel.status === 'ativo' && periodosSeSobrepoem(periodo, aluguel))
+    .filter((aluguel) => aluguel.status === 'ativo')
+    .map((aluguel) => periodoOcupado(aluguel, hoje))
+    .filter((aluguel) => periodosSeSobrepoem(periodo, aluguel))
     .sort((a, b) => a.dataRetirada.localeCompare(b.dataRetirada));
 }
 
 export function mensagemDeConflito(conflitos) {
-  const periodos = conflitos.map((c) => `${dataCurta(c.dataRetirada)} a ${dataCurta(c.dataDevolucao)}`);
-  return `Essa peça já está alugada de ${periodos.join(' e de ')}. Escolha um período que não passe por esses dias.`;
+  const atrasado = conflitos.find((c) => c.atrasadoDesde);
+  const periodos = conflitos.filter((c) => !c.atrasadoDesde).map((c) => `${dataCurta(c.dataRetirada)} a ${dataCurta(c.dataDevolucao)}`);
+  const partes = [];
+  if (atrasado) partes.push(`ainda não voltou do aluguel que terminava em ${dataCurta(atrasado.atrasadoDesde)}`);
+  if (periodos.length > 0) partes.push(`já está alugada de ${periodos.join(' e de ')}`);
+  const conselho = periodos.length > 0
+    ? 'Escolha um período que não passe por esses dias.'
+    : 'Escolha um período depois de hoje ou registre a devolução primeiro.';
+  return `Essa peça ${partes.join(' e ')}. ${conselho}`;
 }
 
-export function garantirSemConflito(periodo, alugueisDaPeca) {
-  const conflitos = encontrarConflitos(periodo, alugueisDaPeca);
+export function garantirSemConflito(periodo, alugueisDaPeca, hoje) {
+  const conflitos = encontrarConflitos(periodo, alugueisDaPeca, hoje);
   if (conflitos.length > 0) {
     throw new Conflito('periodo_indisponivel', mensagemDeConflito(conflitos), {
       conflitos: conflitos.map((c) => ({ dataRetirada: c.dataRetirada, dataDevolucao: c.dataDevolucao }))
@@ -152,7 +168,7 @@ export function planejarAluguel({ hoje, peca, cliente, reservas = [], selecao = 
     }
   }
 
-  const conflitos = periodo ? encontrarConflitos(periodo, reservas) : [];
+  const conflitos = periodo ? encontrarConflitos(periodo, reservas, hoje) : [];
   const conflito = conflitos.length > 0 ? { mensagem: mensagemDeConflito(conflitos) } : null;
   const completo = Boolean(peca && periodo && devolucao);
 
