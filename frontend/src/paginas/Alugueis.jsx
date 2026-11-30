@@ -1,11 +1,11 @@
 // Tela de aluguéis: lista com situação, valor e as ações que a API libera para cada aluguel.
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Link } from 'react-router';
 
 import { api, comParametros } from '../api.js';
 import { AvisoDeErro, AvisoDeSucesso, Busca, Filtros, Foto, Icone } from '../componentes/base.jsx';
-import { useAdiado, useApi, useParametros, useTitulo } from '../ganchos.js';
+import { useApi, useBuscaNoEndereco, useParametros, useTitulo } from '../ganchos.js';
 
 // Cancelar pede uma segunda confirmação no mesmo botão (o foco não sai do lugar).
 function LinhaDoAluguel({ aluguel, confirmandoCancelamento, aoDevolver, aoPedirCancelamento, aoConfirmarCancelamento, aoVoltar }) {
@@ -69,14 +69,9 @@ export function Alugueis() {
   useTitulo('Aluguéis');
   const [ler, gravar] = useParametros();
   const situacao = ler('situacao');
-  const [busca, setBusca] = useState(ler('busca'));
-  const buscaAdiada = useAdiado(busca.trim());
+  const [busca, setBusca, buscaAplicada] = useBuscaNoEndereco(ler, gravar);
 
-  useEffect(() => {
-    gravar({ busca: buscaAdiada });
-  }, [buscaAdiada, gravar]);
-
-  const { dados, erro, recarregar } = useApi(comParametros('/alugueis', { situacao, busca: buscaAdiada }));
+  const { dados, erro, recarregar } = useApi(comParametros('/alugueis', { situacao, busca: buscaAplicada }));
   const [aviso, setAviso] = useState(null); // { tipo: 'sucesso' | 'erro', mensagem }
   const [confirmandoCancelamento, setConfirmandoCancelamento] = useState(null);
   const [ocupado, setOcupado] = useState(false);

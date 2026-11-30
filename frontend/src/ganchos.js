@@ -64,6 +64,37 @@ export function useParametros() {
   return [ler, gravar];
 }
 
+// Campo de busca ligado ao ?busca= do endereço. O que se digita filtra a lista e vai para o
+// endereço depois de uma pausa; se o endereço mudar por fora (menu da mesma tela, voltar do
+// navegador), o campo e a lista acompanham na hora.
+// Devolve [texto do campo, mudar o texto, busca aplicada à lista].
+export function useBuscaNoEndereco(ler, gravar, espera = 250) {
+  const noEndereco = ler('busca');
+  const [busca, setBusca] = useState(noEndereco);
+  const [aplicada, setAplicada] = useState(noEndereco);
+  const ultimaGravada = useRef(noEndereco);
+
+  useEffect(() => {
+    const termo = busca.trim();
+    if (termo === aplicada) return undefined;
+    const relogio = setTimeout(() => {
+      ultimaGravada.current = termo;
+      setAplicada(termo);
+      gravar({ busca: termo });
+    }, espera);
+    return () => clearTimeout(relogio);
+  }, [busca, aplicada, gravar, espera]);
+
+  useEffect(() => {
+    if (noEndereco === ultimaGravada.current) return;
+    ultimaGravada.current = noEndereco;
+    setBusca(noEndereco);
+    setAplicada(noEndereco);
+  }, [noEndereco]);
+
+  return [busca, setBusca, aplicada];
+}
+
 export function useTitulo(titulo) {
   useEffect(() => {
     document.title = `${titulo} · A.lug`;

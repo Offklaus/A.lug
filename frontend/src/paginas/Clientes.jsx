@@ -6,7 +6,7 @@ import { Link } from 'react-router';
 
 import { ErroDaApi, api, comParametros, mensagemGeral } from '../api.js';
 import { AvisoDeErro, AvisoDeSucesso, Busca, CampoDeTexto, Icone } from '../componentes/base.jsx';
-import { useAdiado, useApi, useParametros, useTitulo } from '../ganchos.js';
+import { useApi, useBuscaNoEndereco, useParametros, useTitulo } from '../ganchos.js';
 
 const CAMPOS_DA_TELA = ['nome', 'cpf', 'telefone', 'email', 'bustoCm', 'cinturaCm', 'quadrilCm', 'alturaM'];
 const VAZIO = { nome: '', cpf: '', telefone: '', email: '', bustoCm: '', cinturaCm: '', quadrilCm: '', alturaM: '' };
@@ -171,15 +171,10 @@ export function Clientes() {
   useTitulo('Clientes');
   const [ler, gravar] = useParametros();
   const cadastrando = ler('novo') !== '';
-  const [busca, setBusca] = useState(ler('busca'));
-  const buscaAdiada = useAdiado(busca.trim());
+  const [busca, setBusca, buscaAplicada] = useBuscaNoEndereco(ler, gravar);
   const [mensagemDeCadastro, setMensagemDeCadastro] = useState(null);
   const botaoCadastrar = useRef(null);
   const estavaCadastrando = useRef(cadastrando);
-
-  useEffect(() => {
-    gravar({ busca: buscaAdiada });
-  }, [buscaAdiada, gravar]);
 
   // Ao fechar o cadastro, o foco volta para o botão que o abriu.
   useEffect(() => {
@@ -187,7 +182,7 @@ export function Clientes() {
     estavaCadastrando.current = cadastrando;
   }, [cadastrando]);
 
-  const lista = useApi(comParametros('/clientes', { busca: buscaAdiada }));
+  const lista = useApi(comParametros('/clientes', { busca: buscaAplicada }));
   const primeiro = lista.dados?.clientes[0];
   const clienteId = ler('cliente') || (primeiro ? String(primeiro.id) : '');
 
@@ -234,7 +229,7 @@ export function Clientes() {
         <section className="lista-clientes" aria-label="Lista de clientes">
           {lista.dados?.clientes.length === 0 && (
             <p className="vazio">
-              {buscaAdiada
+              {buscaAplicada
                 ? 'Nenhum cliente encontrado. Confira a grafia ou cadastre um cliente novo.'
                 : 'Nenhum cliente cadastrado ainda. Use Cadastrar cliente para começar.'}
             </p>

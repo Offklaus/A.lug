@@ -1,10 +1,9 @@
 // Tela do acervo: as peças, a situação de cada uma e os filtros, tudo como a API devolve.
-import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 
 import { comParametros } from '../api.js';
 import { AvisoDeErro, Busca, Filtros, Foto, Icone } from '../componentes/base.jsx';
-import { useAdiado, useApi, useParametros, useTitulo } from '../ganchos.js';
+import { useApi, useBuscaNoEndereco, useParametros, useTitulo } from '../ganchos.js';
 
 function CartaoDaPeca({ peca }) {
   return (
@@ -39,14 +38,9 @@ export function Acervo() {
   useTitulo('Acervo');
   const [ler, gravar] = useParametros();
   const situacao = ler('situacao');
-  const [busca, setBusca] = useState(ler('busca'));
-  const buscaAdiada = useAdiado(busca.trim());
+  const [busca, setBusca, buscaAplicada] = useBuscaNoEndereco(ler, gravar);
 
-  useEffect(() => {
-    gravar({ busca: buscaAdiada });
-  }, [buscaAdiada, gravar]);
-
-  const { dados, erro, recarregar } = useApi(comParametros('/pecas', { situacao, busca: buscaAdiada }));
+  const { dados, erro, recarregar } = useApi(comParametros('/pecas', { situacao, busca: buscaAplicada }));
 
   return (
     <main className="conteudo">
@@ -68,7 +62,7 @@ export function Acervo() {
       </section>
 
       {erro && <AvisoDeErro mensagem={erro.message} aoTentarDeNovo={recarregar} />}
-      {dados && dados.pecas.length === 0 && <p className="vazio">{textoSemPecas(dados, buscaAdiada)}</p>}
+      {dados && dados.pecas.length === 0 && <p className="vazio">{textoSemPecas(dados, buscaAplicada)}</p>}
 
       <div className="grade-acervo" aria-live="polite">
         {dados?.pecas.map((peca) => (
