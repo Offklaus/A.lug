@@ -1,4 +1,6 @@
 // Monta a API. Recebe o pool do banco e a função que diz que dia é hoje (os testes fixam o dia).
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 
@@ -9,6 +11,7 @@ import { ErroDeNegocio, hojeNaLoja } from './util.js';
 
 // As telas são geradas pelo Vite (frontend: npm run build) e o backend publica o resultado.
 const PASTA_DAS_TELAS = fileURLToPath(new URL('../../frontend/dist/', import.meta.url));
+const PAGINA_DAS_TELAS = path.join(PASTA_DAS_TELAS, 'index.html');
 
 // As telas só carregam arquivos do próprio sistema, as fontes do Google e a prévia local das fotos (blob:).
 const POLITICA_DE_CONTEUDO = [
@@ -45,13 +48,29 @@ export function criarApp({ pool, hoje = () => hojeNaLoja() }) {
     res.status(404).json({ erro: { codigo: 'rota_inexistente', mensagem: 'Esse endereço não existe na API.' } });
   });
 
-  // As telas só mostram o que a API devolve. Sem o build, a página inicial explica o que fazer.
-  app.use(express.static(PASTA_DAS_TELAS));
-  app.get('/', (req, res) => {
-    res.status(503).type('txt').send(
-      'As telas ainda não foram geradas. Rode "npm run build" dentro de frontend/ para publicá-las aqui, '
-      + 'ou "npm run dev" dentro de frontend/ para abrir pelo Vite em http://localhost:5173.'
-    );
+  // As telas (React) só mostram o que a API devolve. Os arquivos do build com hash no nome nunca mudam.
+  app.use(express.static(PASTA_DAS_TELAS, {
+    setHeaders: (res, caminho) => {
+      if (caminho.includes(`${path.sep}assets${path.sep}`)) res.set('Cache-Control', 'public, max-age=31536000, immutable');
+    }
+  }));
+
+  // /, /alugueis, /clientes...: sempre a mesma página; quem escolhe a tela é o React Router.
+  // Endereços de arquivo (com extensão) que não existem continuam dando 404.
+  app.use((req, res, proximo) => {
+    if ((req.method !== 'GET' && req.method !== 'HEAD') || path.extname(req.path)) {
+      proximo();
+      return;
+    }
+    if (!existsSync(PAGINA_DAS_TELAS)) {
+      res.status(503).type('txt').send(
+        'As telas ainda não foram geradas. Rode "npm run build" dentro de frontend/ para publicá-las aqui, '
+        + 'ou "npm run dev" dentro de frontend/ para abrir pelo Vite em http://localhost:5173.'
+      );
+      return;
+    }
+    res.set('Cache-Control', 'no-cache');
+    res.sendFile(PAGINA_DAS_TELAS);
   });
 
   app.use((erro, req, res, _proximo) => {
