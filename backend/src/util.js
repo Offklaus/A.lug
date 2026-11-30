@@ -31,15 +31,21 @@ export class Conflito extends ErroDeNegocio {
   }
 }
 
-export function idDaRota(valor, mensagemSeNaoExistir) {
-  const id = Number(valor);
-  if (!Number.isInteger(id) || id <= 0) throw new NaoEncontrado(mensagemSeNaoExistir);
-  return id;
-}
+// IDs são colunas `integer` no PostgreSQL: de 1 a 2147483647. Fora disso o banco recusaria a
+// consulta com erro, então aqui viram "não existe". Aceita número ou texto só com dígitos.
+const MAIOR_ID = 2_147_483_647;
 
 export function idPositivo(valor) {
-  const id = Number(valor);
-  return Number.isInteger(id) && id > 0 ? id : null;
+  const texto = typeof valor === 'number' ? String(valor) : typeof valor === 'string' ? valor.trim() : '';
+  if (!/^\d+$/.test(texto)) return null;
+  const id = Number(texto);
+  return id >= 1 && id <= MAIOR_ID ? id : null;
+}
+
+export function idDaRota(valor, mensagemSeNaoExistir) {
+  const id = idPositivo(valor);
+  if (id === null) throw new NaoEncontrado(mensagemSeNaoExistir);
+  return id;
 }
 
 // Datas civis no formato AAAA-MM-DD: sem hora e sem fuso, comparáveis como texto.

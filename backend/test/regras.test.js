@@ -10,6 +10,9 @@ import {
   diasEntre,
   ehDataValida,
   formatarReais,
+  idDaRota,
+  idPositivo,
+  NaoEncontrado,
   nomeDoMes,
   paraCentavos,
   somarDias,
@@ -72,6 +75,18 @@ describe('datas e dinheiro', () => {
   test('conta dias entre datas e atravessa a virada do mês', () => {
     assert.equal(diasEntre('2026-11-28', '2026-12-01'), 3);
     assert.equal(somarDias('2026-11-30', 1), '2026-12-01');
+  });
+
+  test('aceita só IDs que cabem na coluna integer do banco (1 a 2147483647)', () => {
+    assert.equal(idPositivo(7), 7);
+    assert.equal(idPositivo('42'), 42);
+    assert.equal(idPositivo(' 1001 '), 1001);
+    assert.equal(idPositivo('2147483647'), 2147483647);
+    for (const invalido of ['2147483648', '99999999999', 0, '0', -3, '1.5', 1.5, 'abc', '', null, undefined, true, '1e3']) {
+      assert.equal(idPositivo(invalido), null, `aceitou ${JSON.stringify(invalido)}`);
+    }
+    assert.equal(idDaRota('15', 'Cliente não encontrado.'), 15);
+    assert.throws(() => idDaRota('99999999999', 'Cliente não encontrado.'), (erro) => erro instanceof NaoEncontrado && erro.status === 404);
   });
 
   test('formata centavos em reais', () => {

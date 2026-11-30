@@ -102,6 +102,11 @@ describe('API com banco de dados', { skip: URL_DO_BANCO ? false : MOTIVO_PARA_PU
     assert.equal(repetido.status, 409);
     assert.equal(repetido.corpo.erro.codigo, 'cpf_ja_cadastrado');
 
+    // ID maior que o limite do banco: "não encontrado", não erro interno.
+    const grandeDemais = await chamar('GET', '/clientes/99999999999');
+    assert.deepEqual([grandeDemais.status, grandeDemais.corpo.erro.codigo], [404, 'nao_encontrado']);
+    assert.equal((await chamar('GET', '/alugueis/novo?peca=99999999999')).status, 422);
+
     // Um trecho do CPF não encontra ninguém (revelaria os dígitos escondidos); o CPF completo encontra.
     assert.equal((await chamar('GET', '/clientes?busca=4447')).corpo.clientes.length, 0);
     assert.equal((await chamar('GET', '/clientes?busca=111.444.777-35')).corpo.clientes.length, 1);
