@@ -143,10 +143,20 @@ const FILTROS_DOS_ALUGUEIS = [
 ];
 
 // Cancelados só aparecem como filtro quando existe algum.
+function filtrosVisiveis(contagem) {
+  return FILTROS_DOS_ALUGUEIS.filter((f) => f.id !== 'cancelado' || contagem.cancelado > 0);
+}
+
+// O filtro que vale para a lista: o pedido no endereço, se for um dos que aparecem na tela.
+// Qualquer outro (desconhecido, repetido ou Cancelados escondido) vale como Todos, para a
+// lista e o filtro marcado sempre concordarem.
+export function filtroDosAlugueis(contagem, pedido) {
+  return filtrosVisiveis(contagem).some((f) => f.id === pedido) ? pedido : 'todos';
+}
+
 export function filtrosDosAlugueis(contagem, filtroAtual) {
-  const visiveis = FILTROS_DOS_ALUGUEIS.filter((f) => f.id !== 'cancelado' || contagem.cancelado > 0);
-  const atual = visiveis.some((f) => f.id === filtroAtual) ? filtroAtual : 'todos';
-  return visiveis.map(({ id, rotulo, chave }) => ({ id, rotulo, quantidade: contagem[chave], ativo: id === atual }));
+  const atual = filtroDosAlugueis(contagem, filtroAtual);
+  return filtrosVisiveis(contagem).map(({ id, rotulo, chave }) => ({ id, rotulo, quantidade: contagem[chave], ativo: id === atual }));
 }
 
 // Tudo o que a tela de novo aluguel mostra além do calendário: resumo, valor, conflito,

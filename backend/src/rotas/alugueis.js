@@ -7,6 +7,7 @@ import {
   calcularValorTotal,
   compararAlugueis,
   encontrarConflitos,
+  filtroDosAlugueis,
   filtrosDosAlugueis,
   garantirQuePodeCancelar,
   garantirQuePodeDevolver,
@@ -131,10 +132,10 @@ export function rotasDeAlugueis({ pool, hoje }) {
     const contagem = { total: todos.length, atrasado: 0, em_andamento: 0, agendado: 0, devolvido: 0, cancelado: 0 };
     for (const aluguel of todos) contagem[aluguel.situacao.codigo] += 1;
 
-    const filtro = req.query.situacao;
+    const filtro = filtroDosAlugueis(contagem, req.query.situacao);
     const termo = semAcento(req.query.busca);
     const lista = todos.filter((aluguel) => {
-      const passaFiltro = !filtro || filtro === 'todos' || aluguel.situacao.codigo === filtro;
+      const passaFiltro = filtro === 'todos' || aluguel.situacao.codigo === filtro;
       const passaBusca = !termo || semAcento(aluguel.peca.nome).includes(termo) || semAcento(aluguel.cliente.nome).includes(termo);
       return passaFiltro && passaBusca;
     });

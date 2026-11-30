@@ -172,6 +172,16 @@ describe('API com banco de dados', { skip: URL_DO_BANCO ? false : MOTIVO_PARA_PU
     assert.ok(corpo.erro.campos.dataRetirada);
   });
 
+  test('filtro desconhecido ou escondido no endereço mostra todos, com Todos marcado', async () => {
+    const { corpo: todos } = await chamar('GET', '/alugueis');
+    assert.equal(todos.resumo.cancelado, 0, 'ainda não há cancelados, então o filtro Cancelados fica escondido');
+    for (const situacao of ['qualquer', 'cancelado']) {
+      const { corpo } = await chamar('GET', `/alugueis?situacao=${situacao}`);
+      assert.equal(corpo.alugueis.length, todos.resumo.total, `?situacao=${situacao}`);
+      assert.equal(corpo.filtros.find((f) => f.ativo).id, 'todos', `?situacao=${situacao}`);
+    }
+  });
+
   test('cancelar libera os dias e devolver só depois da retirada', async () => {
     const { corpo: lista } = await chamar('GET', '/alugueis?situacao=agendado');
     const doDia16 = lista.alugueis.find((a) => a.dataRetirada === '2026-12-16');

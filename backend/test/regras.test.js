@@ -37,6 +37,7 @@ import {
   calcularValorTotal,
   compararAlugueis,
   encontrarConflitos,
+  filtroDosAlugueis,
   filtrosDosAlugueis,
   garantirQuePodeCancelar,
   garantirQuePodeDevolver,
@@ -332,6 +333,17 @@ describe('aluguéis', () => {
     );
     assert.equal(filtrosDosAlugueis(contagem).find((f) => f.ativo).id, 'todos', 'sem filtro, Todos fica marcado');
     assert.ok(filtrosDosAlugueis({ ...contagem, cancelado: 2 }).some((f) => f.id === 'cancelado'), 'Cancelados só aparece quando existe algum');
+  });
+
+  test('o filtro do endereço só vale se for um dos que aparecem na tela; senão vale Todos', () => {
+    const contagem = { total: 10, atrasado: 1, em_andamento: 2, agendado: 3, devolvido: 4, cancelado: 0 };
+    assert.equal(filtroDosAlugueis(contagem, 'atrasado'), 'atrasado');
+    assert.equal(filtroDosAlugueis(contagem, undefined), 'todos', 'sem filtro');
+    assert.equal(filtroDosAlugueis(contagem, 'todos'), 'todos');
+    assert.equal(filtroDosAlugueis(contagem, 'qualquer'), 'todos', 'filtro desconhecido');
+    assert.equal(filtroDosAlugueis(contagem, 'cancelado'), 'todos', 'Cancelados escondido porque não há nenhum');
+    assert.equal(filtroDosAlugueis({ ...contagem, cancelado: 2 }, 'cancelado'), 'cancelado');
+    assert.equal(filtroDosAlugueis(contagem, ['atrasado', 'agendado']), 'todos', 'situacao repetida no endereço');
   });
 });
 
