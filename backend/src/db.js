@@ -24,18 +24,27 @@ export function criarPool(connectionString) {
   return pool;
 }
 
+// Se algo falha, desfaz e repassa o erro que causou a falha. Se nem o ROLLBACK funciona (a
+// conexão caiu, por exemplo), esse segundo erro só vai para o log e a conexão é descartada
+// (release com erro), para nenhum pedido seguinte pegar uma conexão quebrada do pool.
 export async function transacao(pool, trabalho) {
   const conexao = await pool.connect();
+  let quebrada = null;
   try {
     await conexao.query('BEGIN');
     const resultado = await trabalho(conexao);
     await conexao.query('COMMIT');
     return resultado;
   } catch (erro) {
-    await conexao.query('ROLLBACK');
+    try {
+      await conexao.query('ROLLBACK');
+    } catch (falhaNoRollback) {
+      quebrada = falhaNoRollback;
+      console.error(`Não foi possível desfazer a transação, a conexão será descartada: ${falhaNoRollback.message}`);
+    }
     throw erro;
   } finally {
-    conexao.release();
+    conexao.release(quebrada ?? undefined);
   }
 }
 
