@@ -16,6 +16,7 @@ import {
   garantirSemConflito,
   listaDeAlugueisVazia,
   mensagemDeConflito,
+  periodosEmConflito,
   planejarAluguel,
   resumoDosAlugueis,
   situacaoDoAluguel,
@@ -217,7 +218,7 @@ export function rotasDeAlugueis({ pool, hoje }) {
     res.json({
       disponivel: conflitos.length === 0,
       mensagem: conflitos.length > 0 ? mensagemDeConflito(conflitos) : 'Esse período está livre para essa peça.',
-      conflitos: conflitos.map((c) => ({ dataRetirada: c.dataRetirada, dataDevolucao: c.dataDevolucao })),
+      conflitos: periodosEmConflito(conflitos),
       dataRetirada: periodo.dataRetirada,
       dataDevolucao: periodo.dataDevolucao,
       dias: periodo.dias,

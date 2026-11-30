@@ -43,9 +43,12 @@ de 20/12 a 21/12 deve registrar o aluguel com o valor de 2 diárias.
 5. **Dado** dois pedidos feitos ao mesmo tempo para a mesma peça e dias em comum, **Quando** os
    dois são confirmados, **Então** só um aluguel é registrado e o outro recebe a mensagem de
    conflito.
-6. **Dado** uma peça com devolução atrasada, **Quando** a atendente tenta alugá-la a partir de
-   hoje, **Então** o pedido é recusado com a mensagem de que a peça ainda não voltou do aluguel que
-   terminava na data prevista.
+6. **Dado** uma peça com devolução atrasada, **Quando** a atendente tenta alugá-la para qualquer
+   período (hoje, amanhã ou meses depois), **Então** o pedido é recusado com "Essa peça ainda não
+   voltou do aluguel que terminava em 26/11. Registre a devolução para liberar novos aluguéis.",
+   todos os dias aparecem ocupados no calendário e a confirmação fica bloqueada.
+7. **Dado** essa mesma peça, **Quando** a devolução do aluguel atrasado é registrada, **Então** ela
+   volta a aceitar aluguéis nos dias livres.
 
 ---
 
@@ -150,8 +153,9 @@ deve mostrar só a atrasada, e a busca por parte do nome deve achar a peça cert
    01/12" ou "Devolução atrasada desde 26/11".
 2. **Dado** os filtros Todas, Disponíveis e Alugadas, **Quando** a atendente escolhe Alugadas,
    **Então** aparecem também as peças com devolução atrasada.
-3. **Dado** uma peça fora da loja, **Quando** a atendente escolhe alugá-la, **Então** pode reservar
-   dias livres depois da devolução.
+3. **Dado** uma peça alugada dentro do prazo, **Quando** a atendente escolhe alugá-la, **Então**
+   pode reservar dias livres depois da devolução prevista; uma peça com devolução atrasada não
+   mostra a opção Alugar e não pode ser escolhida no novo aluguel.
 4. **Dado** um acervo sem peças, uma busca sem resultado ou uma situação sem peças, **Quando** a
    lista fica vazia, **Então** o texto diz qual é o caso.
 
@@ -162,8 +166,8 @@ deve mostrar só a atrasada, e a busca por parte do nome deve achar a peça cert
 - Retirada e devolução no mesmo dia: vale como 1 diária.
 - Aluguel com mais de 30 dias: recusado com "Um aluguel pode durar no máximo 30 dias."
 - Retirada num dia que já passou: recusada.
-- Peça atrasada: continua ocupando a agenda até hoje, mesmo depois da data prevista, até a
-  devolução ser registrada.
+- Peça atrasada: fica bloqueada para qualquer aluguel novo, em qualquer data, até a devolução ser
+  registrada. Aluguéis futuros marcados antes do atraso continuam registrados.
 - Aluguéis devolvidos ou cancelados: não ocupam a peça.
 - Endereço com filtro inexistente ou repetido: a lista mostra todos, com Todos marcado.
 - Peça, cliente ou aluguel inexistente (inclusive com número fora do limite): "não encontrado".
@@ -182,8 +186,9 @@ deve mostrar só a atrasada, e a busca por parte do nome deve achar a peça cert
   retirada não é num dia que já passou e a duração é de no máximo 30 dias.
 - **FR-003**: O sistema MUST calcular o valor total como diária × número de dias e guardar a
   diária e o valor do momento do aluguel.
-- **FR-004**: O sistema MUST manter ocupada a peça com devolução atrasada até que a devolução seja
-  registrada.
+- **FR-004**: O sistema MUST bloquear qualquer aluguel novo de uma peça com devolução atrasada, em
+  qualquer período, até que a devolução seja registrada, e MUST NOT oferecer a ação Alugar para
+  essa peça.
 - **FR-005**: O sistema MUST permitir registrar a devolução só depois da retirada.
 - **FR-006**: O sistema MUST permitir cancelar só antes da retirada, com uma segunda confirmação,
   e liberar os dias do aluguel cancelado.
@@ -242,7 +247,8 @@ deve mostrar só a atrasada, e a busca por parte do nome deve achar a peça cert
 
 - **Peça**: uma roupa do acervo. Tem nome, categoria, ocasião, tamanho (PP a GG), cor, tecido,
   características, cuidados, valor da diária e caução. A situação (Disponível, Alugada, Devolução
-  atrasada) é calculada a partir dos aluguéis ativos e da data de hoje.
+  atrasada) é calculada a partir dos aluguéis ativos e da data de hoje; com Devolução atrasada, a
+  peça não aceita aluguel novo até voltar.
 - **Foto**: imagem de uma peça, de 1 a 5 por peça, em ordem; a primeira é a capa. JPG ou PNG, até
   5 MB.
 - **Cliente**: pessoa que aluga. Tem nome e telefone (obrigatórios), CPF (opcional, único, sempre

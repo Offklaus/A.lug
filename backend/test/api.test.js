@@ -213,11 +213,19 @@ describe('API com banco de dados', { skip: URL_DO_BANCO ? false : MOTIVO_PARA_PU
 
     const acervo = await chamar('GET', '/pecas');
     assert.equal(acervo.corpo.pecas[0].situacao.texto, 'Devolução atrasada desde 28/11');
+    assert.equal(acervo.corpo.pecas[0].acoes.alugar, false, 'peça atrasada não oferece Alugar');
 
-    // Enquanto não volta, a peça não pode sair hoje para outro cliente.
+    // Enquanto não volta, a peça não pode ser alugada em nenhuma data: nem hoje, nem semanas depois.
     const enquantoNaoVolta = await alugar(HOJE, '2026-12-02');
     assert.equal(enquantoNaoVolta.status, 409);
     assert.match(enquantoNaoVolta.corpo.erro.mensagem, /ainda não voltou do aluguel que terminava em 28\/11/);
+    const maisAdiante = await alugar('2026-12-20', '2026-12-21');
+    assert.equal(maisAdiante.status, 409);
+    assert.match(maisAdiante.corpo.erro.mensagem, /Registre a devolução para liberar novos aluguéis/);
+
+    const telaDoNovoAluguel = await chamar('GET', `/alugueis/novo?peca=${pecaId}&cliente=${clienteId}`);
+    assert.equal(telaDoNovoAluguel.corpo.podeConfirmar, false);
+    assert.match(telaDoNovoAluguel.corpo.conflito.mensagem, /Registre a devolução/);
 
     const { corpo } = await chamar('GET', '/alugueis');
     assert.equal(corpo.alugueis[0].id, atrasado.id);
@@ -230,6 +238,10 @@ describe('API com banco de dados', { skip: URL_DO_BANCO ? false : MOTIVO_PARA_PU
     const devolvido = await chamar('POST', `/alugueis/${atrasado.id}/devolucao`);
     assert.equal(devolvido.status, 200);
     assert.equal(devolvido.corpo.aluguel.situacao.detalhe, 'Devolvido em 01/12');
-    assert.equal((await chamar('GET', '/pecas')).corpo.pecas[0].situacao.codigo, 'disponivel');
+    const depoisDaDevolucao = (await chamar('GET', '/pecas')).corpo.pecas[0];
+    assert.deepEqual([depoisDaDevolucao.situacao.codigo, depoisDaDevolucao.acoes.alugar], ['disponivel', true]);
+
+    // Com a devolução registrada, a peça volta a aceitar aluguel nos dias livres.
+    assert.equal((await alugar('2026-12-20', '2026-12-21')).status, 201);
   });
 });

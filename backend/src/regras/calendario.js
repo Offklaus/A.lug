@@ -32,7 +32,7 @@ function estaReservado(data, reservas) {
 
 // mes: 'AAAA-MM'; reservas: aluguéis da peça com o nome do cliente; selecao: { retirada, devolucao }.
 export function montarCalendario({ mes, hoje, reservas = [], selecao = {} }) {
-  // A peça atrasada continua ocupada até hoje (periodoOcupado), com as datas originais no texto.
+  // A peça atrasada fica ocupada em todos os dias até a devolução (periodoOcupado); o texto mostra as datas originais.
   const ativas = reservas.filter((r) => r.status === 'ativo').map((r) => ({ ...periodoOcupado(r, hoje), original: r }));
   const retirada = ehDataValida(selecao.retirada) ? selecao.retirada : null;
   const fimEscolhido = ehDataValida(selecao.devolucao) ? selecao.devolucao : retirada;

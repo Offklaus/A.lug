@@ -59,6 +59,7 @@ import {
   garantirSemConflito,
   listaDeAlugueisVazia,
   mensagemDeConflito,
+  periodosEmConflito,
   periodosSeSobrepoem,
   planejarAluguel,
   resumoDosAlugueis,
@@ -265,26 +266,30 @@ describe('aluguéis', () => {
     assert.doesNotThrow(() => garantirSemConflito({ dataRetirada: '2026-12-16', dataDevolucao: '2026-12-18' }, ocupado, HOJE));
   });
 
-  test('aluguel atrasado continua ocupando a peça até ela voltar', () => {
+  test('peça atrasada não pode ser alugada em nenhum período até a devolução ser registrada', () => {
     const atrasado = ativo('2026-11-23', '2026-11-26'); // devia ter voltado em 26/11; hoje é 28/11
-    const hojeEDepois = { dataRetirada: '2026-11-28', dataDevolucao: '2026-11-30' };
+    const bloqueio = 'Essa peça ainda não voltou do aluguel que terminava em 26/11. Registre a devolução para liberar novos aluguéis.';
+    const periodos = [
+      { dataRetirada: '2026-11-28', dataDevolucao: '2026-11-30' }, // hoje
+      { dataRetirada: '2026-11-29', dataDevolucao: '2026-11-30' }, // amanhã
+      { dataRetirada: '2027-01-20', dataDevolucao: '2027-01-22' } // meses depois
+    ];
+    for (const periodo of periodos) {
+      const conflitos = encontrarConflitos(periodo, [atrasado], HOJE);
+      assert.equal(conflitos.length, 1, `retirada em ${periodo.dataRetirada}`);
+      assert.equal(mensagemDeConflito(conflitos), bloqueio);
+      assert.throws(() => garantirSemConflito(periodo, [atrasado], HOJE), { codigo: 'periodo_indisponivel', message: bloqueio });
+    }
 
-    const conflitos = encontrarConflitos(hojeEDepois, [atrasado], HOJE);
-    assert.equal(conflitos.length, 1);
-    assert.equal(
-      mensagemDeConflito(conflitos),
-      'Essa peça ainda não voltou do aluguel que terminava em 26/11. Escolha um período depois de hoje ou registre a devolução primeiro.'
-    );
-    assert.throws(() => garantirSemConflito(hojeEDepois, [atrasado], HOJE), { codigo: 'periodo_indisponivel' });
+    // Para a tela, o período em conflito mostra a devolução prevista, não a ocupação sem fim.
+    assert.deepEqual(periodosEmConflito(encontrarConflitos(periodos[2], [atrasado], HOJE)), [{ dataRetirada: '2026-11-23', dataDevolucao: '2026-11-26' }]);
 
-    assert.deepEqual(encontrarConflitos({ dataRetirada: '2026-11-29', dataDevolucao: '2026-11-30' }, [atrasado], HOJE), [], 'a partir de amanhã fica livre');
-    assert.deepEqual(encontrarConflitos(hojeEDepois, [{ ...atrasado, status: 'devolvido' }], HOJE), [], 'depois da devolução a peça fica livre');
-
+    // Outros aluguéis da peça no período não mudam o recado: o que falta é a devolução.
     const comOutroAluguel = encontrarConflitos({ dataRetirada: '2026-11-28', dataDevolucao: '2026-12-01' }, [atrasado, ativo('2026-11-30', '2026-12-02')], HOJE);
-    assert.equal(
-      mensagemDeConflito(comOutroAluguel),
-      'Essa peça ainda não voltou do aluguel que terminava em 26/11 e já está alugada de 30/11 a 02/12. Escolha um período que não passe por esses dias.'
-    );
+    assert.equal(mensagemDeConflito(comOutroAluguel), bloqueio);
+
+    assert.deepEqual(encontrarConflitos(periodos[1], [{ ...atrasado, status: 'devolvido' }], HOJE), [], 'depois da devolução a peça fica livre');
+    assert.deepEqual(encontrarConflitos(periodos[1], [ativo('2026-11-23', '2026-11-28')], HOJE), [], 'devolução prevista para hoje ainda não é atraso');
   });
 
   test('valor é a diária vezes os dias', () => {
@@ -419,10 +424,11 @@ describe('textos e ações do acervo', () => {
     );
   });
 
-  test('toda peça pode ser alugada em dias livres, mesmo quando está fora da loja', () => {
-    for (const codigo of ['disponivel', 'alugada', 'atrasada']) {
+  test('peça disponível ou alugada no prazo pode ser alugada em dias livres; atrasada não', () => {
+    for (const codigo of ['disponivel', 'alugada']) {
       assert.deepEqual(acoesDaPeca({ codigo }), { alugar: true }, codigo);
     }
+    assert.deepEqual(acoesDaPeca({ codigo: 'atrasada' }), { alugar: false }, 'só volta a alugar depois da devolução');
   });
 
   test('contagem do acervo: Alugadas inclui as atrasadas', () => {
@@ -513,9 +519,10 @@ describe('textos dos clientes', () => {
 describe('calendário do novo aluguel', () => {
   const reservas = [
     { ...ativo('2026-12-12', '2026-12-15'), cliente: 'Joana Prado' },
-    { ...ativo('2026-12-24', '2026-12-27'), cliente: 'Clara Menezes' },
-    { ...ativo('2026-11-20', '2026-11-22'), cliente: 'Beatriz Lopes' }
+    { ...ativo('2026-12-24', '2026-12-27'), cliente: 'Clara Menezes' }
   ];
+  // A mesma peça, mas com um aluguel que devia ter voltado em 22/11 e ainda não voltou.
+  const comAtraso = [...reservas, { ...ativo('2026-11-20', '2026-11-22'), cliente: 'Beatriz Lopes' }];
 
   test('o primeiro toque escolhe a retirada, o segundo a devolução, e um dia anterior recomeça', () => {
     assert.deepEqual(proximaSelecao({}, '2026-12-17'), { retirada: '2026-12-17', devolucao: null });
@@ -539,11 +546,19 @@ describe('calendário do novo aluguel', () => {
     assert.deepEqual([calendario.anterior, calendario.proximo], ['2026-11', '2027-01']);
   });
 
-  test('a peça atrasada aparece ocupada até hoje, com o aviso de que ainda não voltou', () => {
-    const calendario = montarCalendario({ mes: '2026-11', hoje: HOJE, reservas, selecao: {} });
-    assert.equal(calendario.dias[27].estado, 'reservado', 'hoje: a peça de Beatriz ainda não voltou');
-    assert.equal(calendario.dias[28].estado, 'livre');
-    assert.deepEqual(calendario.reservas.map((r) => r.texto), ['20/11 a 22/11 · Beatriz Lopes · ainda não voltou']);
+  test('a peça atrasada aparece ocupada em todos os dias a partir de hoje, com o aviso de que ainda não voltou', () => {
+    const novembro = montarCalendario({ mes: '2026-11', hoje: HOJE, reservas: comAtraso, selecao: {} });
+    assert.deepEqual([novembro.dias[27].estado, novembro.dias[28].estado, novembro.dias[29].estado], ['reservado', 'reservado', 'reservado']);
+    assert.deepEqual(novembro.reservas.map((r) => r.texto), ['20/11 a 22/11 · Beatriz Lopes · ainda não voltou']);
+
+    const dezembro = montarCalendario({ mes: '2026-12', hoje: HOJE, reservas: comAtraso, selecao: { retirada: '2026-12-18', devolucao: '2026-12-20' } });
+    assert.ok(dezembro.dias.every((dia) => dia.estado === 'reservado' || dia.estado === 'conflito'), 'nenhum dia livre enquanto não volta');
+    assert.equal(dezembro.dias[17].estado, 'conflito');
+    assert.deepEqual(dezembro.reservas.map((r) => r.texto), [
+      '20/11 a 22/11 · Beatriz Lopes · ainda não voltou',
+      '12/12 a 15/12 · Joana Prado',
+      '24/12 a 27/12 · Clara Menezes'
+    ]);
   });
 
   test('dias que já passaram não podem ser escolhidos e não dá para voltar antes do mês de hoje', () => {
@@ -595,5 +610,20 @@ describe('calendário do novo aluguel', () => {
     const longo = plano({ retirada: '2026-12-01', devolucao: '2026-12-31' });
     assert.equal(longo.erro.mensagem, 'Um aluguel pode durar no máximo 30 dias.');
     assert.equal(longo.podeConfirmar, false);
+  });
+
+  test('peça atrasada: o plano já avisa e bloqueia, antes mesmo de escolher as datas', () => {
+    const peca = { valorDiariaCentavos: 18000, caucaoCentavos: 30000 };
+    const cliente = { id: 1, nome: 'Marina Albuquerque' };
+    const bloqueio = 'Essa peça ainda não voltou do aluguel que terminava em 22/11. Registre a devolução para liberar novos aluguéis.';
+
+    const semDatas = planejarAluguel({ hoje: HOJE, peca, cliente, reservas: comAtraso, selecao: {} });
+    assert.deepEqual(
+      [semDatas.conflito?.mensagem, semDatas.dica, semDatas.podeConfirmar],
+      [bloqueio, 'Registre a devolução da peça para liberar novos aluguéis.', false]
+    );
+
+    const comDatasLivres = planejarAluguel({ hoje: HOJE, peca, cliente, reservas: comAtraso, selecao: { retirada: '2026-12-18', devolucao: '2026-12-20' } });
+    assert.deepEqual([comDatasLivres.conflito?.mensagem, comDatasLivres.podeConfirmar], [bloqueio, false]);
   });
 });

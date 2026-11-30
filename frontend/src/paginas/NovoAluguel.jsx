@@ -38,8 +38,11 @@ function EscolhaDePeca({ pecaAtual, aoEscolher, aoManter }) {
         onChange={(evento) => evento.target.value && aoEscolher(evento.target.value)}
       >
         <option value="">{dados ? 'Escolha a peça' : erro ? '' : 'Carregando as peças…'}</option>
+        {/* Peça que a API não deixa alugar (devolução atrasada) aparece, mas não pode ser escolhida. */}
         {dados?.pecas.map((peca) => (
-          <option key={peca.id} value={peca.id}>{`${peca.nome} · ${peca.ficha.resumo}`}</option>
+          <option key={peca.id} value={peca.id} disabled={!peca.acoes.alugar}>
+            {`${peca.nome} · ${peca.acoes.alugar ? peca.ficha.resumo : peca.situacao.texto}`}
+          </option>
         ))}
       </select>
       {erro && <p className="campo__erro">{erro.message}</p>}

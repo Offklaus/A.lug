@@ -87,10 +87,11 @@ export function situacaoDaPeca(alugueis, hoje) {
   return { codigo: 'disponivel', texto: 'Disponível', data: null };
 }
 
-// Toda peça pode receber um aluguel novo: o calendário só deixa confirmar dias livres,
-// então uma peça alugada hoje ainda pode ser reservada para depois da devolução.
-export function acoesDaPeca(_situacao) {
-  return { alugar: true };
+// Peça disponível ou alugada no prazo pode receber um aluguel novo nos dias livres (uma peça
+// alugada hoje pode ser reservada para depois da devolução). Peça com devolução atrasada não:
+// só volta a ser alugada depois que a devolução for registrada.
+export function acoesDaPeca(situacao) {
+  return { alugar: situacao.codigo !== 'atrasada' };
 }
 
 // codigos: a situação de cada peça. "Alugadas" é tudo o que está fora da loja, inclusive as atrasadas.
