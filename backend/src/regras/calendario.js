@@ -1,5 +1,5 @@
 // Calendário da tela de novo aluguel: o estado de cada dia e o que acontece quando ele é tocado.
-import { dataCurta, diaDaSemana, diaPorExtenso, diasDoMes, ehDataValida, mesPorExtenso, nomeDoMes, somarMeses } from '../util.js';
+import { dataCurta, diaDaSemana, diaPorExtenso, diasDoMes, ehDataValida, ehMesValido, mesPorExtenso, nomeDoMes, somarMeses } from '../util.js';
 import { periodoOcupado } from './alugueis.js';
 
 // Primeiro toque escolhe a retirada; o segundo, num dia igual ou depois dela, escolhe a devolução.
@@ -7,6 +7,13 @@ import { periodoOcupado } from './alugueis.js';
 export function proximaSelecao({ retirada = null, devolucao = null } = {}, data) {
   if (retirada && !devolucao && data >= retirada) return { retirada, devolucao: data };
   return { retirada: data, devolucao: null };
+}
+
+// O mês que o calendário mostra: o pedido, ou o da retirada, ou o de hoje. Nunca um mês que já passou.
+export function mesDoCalendario({ pedido, retirada, hoje }) {
+  const mesDeHoje = hoje.slice(0, 7);
+  const mes = ehMesValido(pedido) ? pedido : ehDataValida(retirada) ? retirada.slice(0, 7) : mesDeHoje;
+  return mes < mesDeHoje ? mesDeHoje : mes;
 }
 
 const DESCRICAO_DO_ESTADO = {

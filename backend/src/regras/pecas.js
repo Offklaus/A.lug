@@ -93,6 +93,28 @@ export function acoesDaPeca(_situacao) {
   return { alugar: true };
 }
 
+// codigos: a situação de cada peça. "Alugadas" é tudo o que está fora da loja, inclusive as atrasadas.
+export function contagemDoAcervo(codigos) {
+  const disponiveis = codigos.filter((codigo) => codigo === 'disponivel').length;
+  return { total: codigos.length, disponiveis, alugadas: codigos.length - disponiveis };
+}
+
+// Disponíveis: só as que estão na loja. Alugadas: as fora da loja, atrasadas incluídas.
+// Qualquer outro filtro (Todas, vazio ou desconhecido) mostra todas, como o filtro marcado.
+export function pecaPassaNoFiltro(codigo, filtro) {
+  if (filtro === 'disponivel') return codigo === 'disponivel';
+  if (filtro === 'alugada') return codigo !== 'disponivel';
+  return true;
+}
+
+// Texto para quando a lista do acervo vem vazia; null quando há peças na lista.
+export function acervoVazio({ encontradas, total, busca }) {
+  if (encontradas > 0) return null;
+  if (total === 0) return 'Nenhuma peça cadastrada ainda. Use Cadastrar roupa para começar o acervo.';
+  if (busca) return 'Nenhuma peça encontrada com esse nome. Confira a grafia ou limpe a busca.';
+  return 'Nenhuma peça nessa situação agora.';
+}
+
 export function resumoDoAcervo({ total, disponiveis }) {
   if (total === 0) return 'Nenhuma peça cadastrada ainda';
   return `${plural(total, 'peça cadastrada', 'peças cadastradas')} · ${plural(disponiveis, 'disponível', 'disponíveis')} hoje`;

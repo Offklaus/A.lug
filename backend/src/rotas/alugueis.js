@@ -4,14 +4,17 @@ import { Router } from 'express';
 import { transacao } from '../db.js';
 import {
   acoesPermitidas,
+  avisoDeAtraso,
   calcularValorTotal,
   compararAlugueis,
+  contagemDosAlugueis,
   encontrarConflitos,
   filtroDosAlugueis,
   filtrosDosAlugueis,
   garantirQuePodeCancelar,
   garantirQuePodeDevolver,
   garantirSemConflito,
+  listaDeAlugueisVazia,
   mensagemDeConflito,
   planejarAluguel,
   resumoDosAlugueis,
@@ -20,15 +23,13 @@ import {
   tituloDosAtrasados,
   validarPeriodo
 } from '../regras/alugueis.js';
-import { montarCalendario } from '../regras/calendario.js';
+import { mesDoCalendario, montarCalendario } from '../regras/calendario.js';
 import {
   Conflito,
   ErroDeValidacao,
   NaoEncontrado,
   dataCurta,
   diasEntre,
-  ehDataValida,
-  ehMesValido,
   formatarReais,
   idDaRota,
   idPositivo,
@@ -129,8 +130,7 @@ export function rotasDeAlugueis({ pool, hoje }) {
     const { rows } = await pool.query(SELECT_DE_ALUGUEIS);
     const todos = rows.map((linha) => apresentarAluguel(linha, dia)).sort(compararAlugueis);
 
-    const contagem = { total: todos.length, atrasado: 0, em_andamento: 0, agendado: 0, devolvido: 0, cancelado: 0 };
-    for (const aluguel of todos) contagem[aluguel.situacao.codigo] += 1;
+    const contagem = contagemDosAlugueis(todos.map((aluguel) => aluguel.situacao.codigo));
 
     const filtro = filtroDosAlugueis(contagem, req.query.situacao);
     const termo = semAcento(req.query.busca);
@@ -144,7 +144,12 @@ export function rotasDeAlugueis({ pool, hoje }) {
       .filter((aluguel) => aluguel.situacao.codigo === 'atrasado')
       .map((aluguel) => ({
         id: aluguel.id,
-        texto: `${aluguel.peca.nome}, com ${aluguel.cliente.nome}, devia ter voltado em ${dataCurta(aluguel.dataDevolucao)} (${aluguel.situacao.detalhe.toLowerCase()}).`
+        texto: avisoDeAtraso({
+          peca: aluguel.peca.nome,
+          cliente: aluguel.cliente.nome,
+          dataDevolucao: aluguel.dataDevolucao,
+          detalhe: aluguel.situacao.detalhe
+        })
       }));
 
     res.json({
@@ -152,6 +157,7 @@ export function rotasDeAlugueis({ pool, hoje }) {
       filtros: filtrosDosAlugueis(contagem, filtro),
       tituloDosAtrasados: tituloDosAtrasados(atrasados.length),
       atrasados,
+      vazio: listaDeAlugueisVazia({ encontrados: lista.length, total: contagem.total }),
       alugueis: lista
     });
   });
@@ -190,10 +196,7 @@ export function rotasDeAlugueis({ pool, hoje }) {
     const retirada = parametro('retirada') || null;
     const selecao = { retirada, devolucao: retirada ? parametro('devolucao') || null : null };
 
-    // Mostra o mês pedido, ou o da retirada, ou o de hoje. Nunca um mês que já passou.
-    const mesDeHoje = dia.slice(0, 7);
-    let mes = ehMesValido(parametro('mes')) ? parametro('mes') : ehDataValida(retirada) ? retirada.slice(0, 7) : mesDeHoje;
-    if (mes < mesDeHoje) mes = mesDeHoje;
+    const mes = mesDoCalendario({ pedido: parametro('mes'), retirada, hoje: dia });
 
     res.json({
       peca: peca && { id: peca.id, nome: peca.nome, capa: peca.capa, ficha: peca.ficha },

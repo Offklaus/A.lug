@@ -133,6 +133,25 @@ export function tituloDosAtrasados(quantidade) {
   return quantidade === 1 ? '1 devolução atrasada' : `${quantidade} devoluções atrasadas`;
 }
 
+// codigos: a situação de cada aluguel. Quantos há no total e em cada situação.
+export function contagemDosAlugueis(codigos) {
+  const contagem = { total: codigos.length, atrasado: 0, em_andamento: 0, agendado: 0, devolvido: 0, cancelado: 0 };
+  for (const codigo of codigos) contagem[codigo] += 1;
+  return contagem;
+}
+
+// Uma linha do aviso de atrasos. detalhe: o detalhe da situação atrasada ("Há 4 dias").
+export function avisoDeAtraso({ peca, cliente, dataDevolucao, detalhe }) {
+  return `${peca}, com ${cliente}, devia ter voltado em ${dataCurta(dataDevolucao)} (${detalhe.toLowerCase()}).`;
+}
+
+// Texto para quando a lista de aluguéis vem vazia; null quando há aluguéis na lista.
+export function listaDeAlugueisVazia({ encontrados, total }) {
+  if (encontrados > 0) return null;
+  if (total === 0) return 'Nenhum aluguel ainda. Use Novo aluguel para registrar o primeiro.';
+  return 'Nenhum aluguel encontrado. Confira a busca ou escolha outro filtro.';
+}
+
 const FILTROS_DOS_ALUGUEIS = [
   { id: 'todos', rotulo: 'Todos', chave: 'total' },
   { id: 'atrasado', rotulo: 'Atrasados', chave: 'atrasado' },

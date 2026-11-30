@@ -227,13 +227,7 @@ export function Clientes() {
 
       <div className="clientes">
         <section className="lista-clientes" aria-label="Lista de clientes">
-          {lista.dados?.clientes.length === 0 && (
-            <p className="vazio">
-              {buscaAplicada
-                ? 'Nenhum cliente encontrado. Confira a grafia ou cadastre um cliente novo.'
-                : 'Nenhum cliente cadastrado ainda. Use Cadastrar cliente para começar.'}
-            </p>
-          )}
+          {lista.dados?.vazio && <p className="vazio">{lista.dados.vazio}</p>}
           {lista.dados?.clientes.map((cliente) => (
             <LinhaDoCliente
               key={cliente.id}

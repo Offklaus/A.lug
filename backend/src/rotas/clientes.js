@@ -4,13 +4,16 @@ import { Router } from 'express';
 import { situacaoDoAluguel } from '../regras/alugueis.js';
 import {
   combinaComBusca,
+  contagemDosClientes,
   formatarTelefone,
   iniciais,
+  listaDeClientesVazia,
   mascararCpf,
   medidasParaExibir,
   primeiroNome,
   resumoDosClientes,
   situacaoDoCliente,
+  textoDaQuantidadeDeAlugueis,
   validarCliente
 } from '../regras/clientes.js';
 import { Conflito, NaoEncontrado, idDaRota, mesAnoNaLoja } from '../util.js';
@@ -33,11 +36,6 @@ export function apresentarCliente(linha) {
       alturaM: linha.altura_m
     })
   };
-}
-
-function textoDaQuantidade(total) {
-  if (total === 0) return 'nenhum aluguel';
-  return total === 1 ? '1 aluguel' : `${total} aluguéis`;
 }
 
 function codigoDaSituacao(linha, dia) {
@@ -75,7 +73,7 @@ export function rotasDeClientes({ pool, hoje }) {
             ...apresentarCliente(linha),
             situacao: situacaoDoCliente(codigos),
             quantidadeDeAlugueis: codigos.length,
-            quantidadeTexto: textoDaQuantidade(codigos.length)
+            quantidadeTexto: textoDaQuantidadeDeAlugueis(codigos.length)
           },
           busca: { nome: linha.nome, telefone: linha.telefone, cpf: linha.cpf }
         };
@@ -85,9 +83,12 @@ export function rotasDeClientes({ pool, hoje }) {
     const termo = typeof req.query.busca === 'string' ? req.query.busca : '';
     const lista = todos.filter(({ busca }) => combinaComBusca(busca, termo)).map(({ cliente }) => cliente);
 
-    const comPecaEmMaos = todos.filter(({ cliente }) => ['atrasado', 'em_andamento'].includes(cliente.situacao.codigo)).length;
-    const resumo = { total: todos.length, comPecaEmMaos };
-    res.json({ resumo: { ...resumo, texto: resumoDosClientes(resumo) }, clientes: lista });
+    const resumo = contagemDosClientes(todos.map(({ cliente }) => cliente.situacao.codigo));
+    res.json({
+      resumo: { ...resumo, texto: resumoDosClientes(resumo) },
+      vazio: listaDeClientesVazia({ encontrados: lista.length, total: resumo.total }),
+      clientes: lista
+    });
   });
 
   rotas.post('/', async (req, res) => {
@@ -109,7 +110,7 @@ export function rotasDeClientes({ pool, hoje }) {
     }
     res.status(201).json({
       mensagem: 'Cliente cadastrado.',
-      cliente: { ...apresentarCliente(linha), situacao: situacaoDoCliente([]), quantidadeDeAlugueis: 0, quantidadeTexto: textoDaQuantidade(0) }
+      cliente: { ...apresentarCliente(linha), situacao: situacaoDoCliente([]), quantidadeDeAlugueis: 0, quantidadeTexto: textoDaQuantidadeDeAlugueis(0) }
     });
   });
 
@@ -131,7 +132,7 @@ export function rotasDeClientes({ pool, hoje }) {
         ...apresentarCliente(rows[0]),
         situacao: situacaoDoCliente(historico.map((a) => a.situacao.codigo)),
         quantidadeDeAlugueis: historico.length,
-        quantidadeTexto: textoDaQuantidade(historico.length)
+        quantidadeTexto: textoDaQuantidadeDeAlugueis(historico.length)
       },
       alugueis: historico
     });

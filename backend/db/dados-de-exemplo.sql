@@ -21,23 +21,26 @@ INSERT INTO clientes (nome, telefone, email, busto_cm, cintura_cm, quadril_cm, a
   ('Joana Prado', '11954327765', 'joana.prado@exemplo.com', 86, 68, 94, 1.63, '2025-10-02'),
   ('Clara Menezes', '31983214456', 'clara.menezes@exemplo.com', 92, 74, 100, 1.68, '2025-01-18');
 
+-- As datas são dias a partir de hoje na loja (fuso de São Paulo, como a API), e não do
+-- CURRENT_DATE, que segue o fuso do banco e pode já estar no dia seguinte.
 INSERT INTO alugueis (peca_id, cliente_id, data_retirada, data_devolucao, valor_diaria_centavos, valor_total_centavos, caucao_centavos, status, devolvido_em)
-SELECT p.id, c.id, v.retirada, v.devolucao,
+SELECT p.id, c.id, hoje.dia + v.retirada, hoje.dia + v.devolucao,
        p.valor_diaria_centavos,
        p.valor_diaria_centavos * (v.devolucao - v.retirada + 1),
-       p.caucao_centavos, v.status, v.devolvido_em
+       p.caucao_centavos, v.status, hoje.dia + v.devolvido_em
   FROM (VALUES
-    ('Blazer de linho Areia',    'Beatriz Lopes',      CURRENT_DATE - 109, CURRENT_DATE - 107, 'devolvido', CURRENT_DATE - 107),
-    ('Vestido de festa Celeste', 'Helena Castro',      CURRENT_DATE - 85,  CURRENT_DATE - 83,  'devolvido', CURRENT_DATE - 83),
-    ('Vestido midi Aurora',      'Marina Albuquerque', CURRENT_DATE - 57,  CURRENT_DATE - 55,  'devolvido', CURRENT_DATE - 55),
-    ('Vestido de festa Celeste', 'Clara Menezes',      CURRENT_DATE - 15,  CURRENT_DATE - 13,  'devolvido', CURRENT_DATE - 13),
-    ('Macacão Lírio',            'Beatriz Lopes',      CURRENT_DATE - 6,   CURRENT_DATE - 3,   'ativo',     NULL),
-    ('Terno slim Ônix',          'Rafael Duarte',      CURRENT_DATE - 3,   CURRENT_DATE,       'ativo',     NULL),
-    ('Saia plissada Rosé',       'Helena Castro',      CURRENT_DATE - 1,   CURRENT_DATE + 2,   'ativo',     NULL),
-    ('Vestido longo Serena',     'Joana Prado',        CURRENT_DATE + 13,  CURRENT_DATE + 16,  'ativo',     NULL),
-    ('Vestido longo Serena',     'Marina Albuquerque', CURRENT_DATE + 18,  CURRENT_DATE + 20,  'ativo',     NULL),
-    ('Vestido longo Serena',     'Clara Menezes',      CURRENT_DATE + 25,  CURRENT_DATE + 28,  'ativo',     NULL)
+    ('Blazer de linho Areia',    'Beatriz Lopes',      -109, -107, 'devolvido', -107),
+    ('Vestido de festa Celeste', 'Helena Castro',       -85,  -83, 'devolvido',  -83),
+    ('Vestido midi Aurora',      'Marina Albuquerque',  -57,  -55, 'devolvido',  -55),
+    ('Vestido de festa Celeste', 'Clara Menezes',       -15,  -13, 'devolvido',  -13),
+    ('Macacão Lírio',            'Beatriz Lopes',        -6,   -3, 'ativo',      NULL),
+    ('Terno slim Ônix',          'Rafael Duarte',        -3,    0, 'ativo',      NULL),
+    ('Saia plissada Rosé',       'Helena Castro',        -1,    2, 'ativo',      NULL),
+    ('Vestido longo Serena',     'Joana Prado',          13,   16, 'ativo',      NULL),
+    ('Vestido longo Serena',     'Marina Albuquerque',   18,   20, 'ativo',      NULL),
+    ('Vestido longo Serena',     'Clara Menezes',        25,   28, 'ativo',      NULL)
   ) AS v (peca, cliente, retirada, devolucao, status, devolvido_em)
+  CROSS JOIN (SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date AS dia) AS hoje
   JOIN pecas p ON p.nome = v.peca
   JOIN clientes c ON c.nome = v.cliente
  ORDER BY v.retirada;

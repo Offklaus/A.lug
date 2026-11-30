@@ -18,30 +18,46 @@ import {
   somarDias,
   somarMeses
 } from '../src/util.js';
-import { acoesDaPeca, fichaDaPeca, filtrosDoAcervo, resumoDoAcervo, situacaoDaPeca, validarPeca } from '../src/regras/pecas.js';
+import {
+  acervoVazio,
+  acoesDaPeca,
+  contagemDoAcervo,
+  fichaDaPeca,
+  filtrosDoAcervo,
+  pecaPassaNoFiltro,
+  resumoDoAcervo,
+  situacaoDaPeca,
+  validarPeca
+} from '../src/regras/pecas.js';
 import { FOTOS_POR_PECA, TAMANHO_MAXIMO_DA_FOTO, validarFotos } from '../src/regras/fotos.js';
 import {
   combinaComBusca,
+  contagemDosClientes,
   cpfValido,
   formatarTelefone,
   iniciais,
+  listaDeClientesVazia,
   mascararCpf,
   medidasParaExibir,
   primeiroNome,
   resumoDosClientes,
   situacaoDoCliente,
+  textoDaQuantidadeDeAlugueis,
   validarCliente
 } from '../src/regras/clientes.js';
 import {
   acoesPermitidas,
+  avisoDeAtraso,
   calcularValorTotal,
   compararAlugueis,
+  contagemDosAlugueis,
   encontrarConflitos,
   filtroDosAlugueis,
   filtrosDosAlugueis,
   garantirQuePodeCancelar,
   garantirQuePodeDevolver,
   garantirSemConflito,
+  listaDeAlugueisVazia,
   mensagemDeConflito,
   periodosSeSobrepoem,
   planejarAluguel,
@@ -50,7 +66,7 @@ import {
   tituloDosAtrasados,
   validarPeriodo
 } from '../src/regras/alugueis.js';
-import { montarCalendario, proximaSelecao } from '../src/regras/calendario.js';
+import { mesDoCalendario, montarCalendario, proximaSelecao } from '../src/regras/calendario.js';
 
 function camposDoErro(fn) {
   try {
@@ -345,6 +361,24 @@ describe('aluguéis', () => {
     assert.equal(filtroDosAlugueis({ ...contagem, cancelado: 2 }, 'cancelado'), 'cancelado');
     assert.equal(filtroDosAlugueis(contagem, ['atrasado', 'agendado']), 'todos', 'situacao repetida no endereço');
   });
+
+  test('contagem por situação e o aviso de cada atraso', () => {
+    assert.deepEqual(
+      contagemDosAlugueis(['atrasado', 'em_andamento', 'em_andamento', 'agendado', 'devolvido', 'cancelado']),
+      { total: 6, atrasado: 1, em_andamento: 2, agendado: 1, devolvido: 1, cancelado: 1 }
+    );
+    assert.deepEqual(contagemDosAlugueis([]), { total: 0, atrasado: 0, em_andamento: 0, agendado: 0, devolvido: 0, cancelado: 0 });
+    assert.equal(
+      avisoDeAtraso({ peca: 'Macacão Lírio', cliente: 'Beatriz Lopes', dataDevolucao: '2026-11-26', detalhe: 'Há 4 dias' }),
+      'Macacão Lírio, com Beatriz Lopes, devia ter voltado em 26/11 (há 4 dias).'
+    );
+  });
+
+  test('texto da lista de aluguéis vazia', () => {
+    assert.equal(listaDeAlugueisVazia({ encontrados: 1, total: 10 }), null, 'com aluguéis na lista não há texto');
+    assert.equal(listaDeAlugueisVazia({ encontrados: 0, total: 0 }), 'Nenhum aluguel ainda. Use Novo aluguel para registrar o primeiro.');
+    assert.equal(listaDeAlugueisVazia({ encontrados: 0, total: 10 }), 'Nenhum aluguel encontrado. Confira a busca ou escolha outro filtro.');
+  });
 });
 
 describe('datas para as telas', () => {
@@ -389,6 +423,29 @@ describe('textos e ações do acervo', () => {
     for (const codigo of ['disponivel', 'alugada', 'atrasada']) {
       assert.deepEqual(acoesDaPeca({ codigo }), { alugar: true }, codigo);
     }
+  });
+
+  test('contagem do acervo: Alugadas inclui as atrasadas', () => {
+    assert.deepEqual(contagemDoAcervo(['disponivel', 'alugada', 'atrasada', 'disponivel']), { total: 4, disponiveis: 2, alugadas: 2 });
+    assert.deepEqual(contagemDoAcervo([]), { total: 0, disponiveis: 0, alugadas: 0 });
+  });
+
+  test('filtro do acervo: Alugadas mostra também as atrasadas, e filtro desconhecido mostra todas', () => {
+    assert.equal(pecaPassaNoFiltro('disponivel', 'disponivel'), true);
+    assert.equal(pecaPassaNoFiltro('alugada', 'disponivel'), false);
+    assert.equal(pecaPassaNoFiltro('alugada', 'alugada'), true);
+    assert.equal(pecaPassaNoFiltro('atrasada', 'alugada'), true);
+    assert.equal(pecaPassaNoFiltro('disponivel', 'alugada'), false);
+    for (const filtro of [undefined, '', 'todas', 'qualquer']) {
+      assert.equal(pecaPassaNoFiltro('atrasada', filtro), true, String(filtro));
+    }
+  });
+
+  test('texto do acervo vazio: nada cadastrado, busca sem resultado ou situação sem peças', () => {
+    assert.equal(acervoVazio({ encontradas: 3, total: 8, busca: '' }), null, 'com peças na lista não há texto');
+    assert.equal(acervoVazio({ encontradas: 0, total: 0, busca: 'serena' }), 'Nenhuma peça cadastrada ainda. Use Cadastrar roupa para começar o acervo.');
+    assert.equal(acervoVazio({ encontradas: 0, total: 8, busca: 'xyz' }), 'Nenhuma peça encontrada com esse nome. Confira a grafia ou limpe a busca.');
+    assert.equal(acervoVazio({ encontradas: 0, total: 8, busca: '' }), 'Nenhuma peça nessa situação agora.');
   });
 });
 
@@ -437,6 +494,20 @@ describe('textos dos clientes', () => {
     assert.equal(combinaComBusca(cliente, '444'), false);
     assert.equal(combinaComBusca({ ...cliente, cpf: null }, '11144477735'), false);
   });
+
+  test('com peça em mãos conta quem tem aluguel em andamento ou atrasado; quantidade de aluguéis em texto', () => {
+    assert.deepEqual(contagemDosClientes(['atrasado', 'em_andamento', 'agendado', 'nenhum']), { total: 4, comPecaEmMaos: 2 });
+    assert.deepEqual(contagemDosClientes([]), { total: 0, comPecaEmMaos: 0 });
+    assert.equal(textoDaQuantidadeDeAlugueis(0), 'nenhum aluguel');
+    assert.equal(textoDaQuantidadeDeAlugueis(1), '1 aluguel');
+    assert.equal(textoDaQuantidadeDeAlugueis(3), '3 aluguéis');
+  });
+
+  test('texto da lista de clientes vazia', () => {
+    assert.equal(listaDeClientesVazia({ encontrados: 2, total: 6 }), null, 'com clientes na lista não há texto');
+    assert.equal(listaDeClientesVazia({ encontrados: 0, total: 0 }), 'Nenhum cliente cadastrado ainda. Use Cadastrar cliente para começar.');
+    assert.equal(listaDeClientesVazia({ encontrados: 0, total: 6 }), 'Nenhum cliente encontrado. Confira a grafia ou cadastre um cliente novo.');
+  });
 });
 
 describe('calendário do novo aluguel', () => {
@@ -481,6 +552,14 @@ describe('calendário do novo aluguel', () => {
     assert.deepEqual([dia27.estado, dia27.selecionavel, dia27.aoTocar], ['passado', false, null]);
     assert.deepEqual([calendario.dias[27].hoje, calendario.dias[27].selecionavel], [true, true]);
     assert.equal(calendario.anterior, null);
+  });
+
+  test('mês mostrado: o pedido, ou o da retirada, ou o de hoje, e nunca um mês que já passou', () => {
+    assert.equal(mesDoCalendario({ pedido: '2027-02', retirada: '2026-12-20', hoje: HOJE }), '2027-02');
+    assert.equal(mesDoCalendario({ pedido: '', retirada: '2026-12-20', hoje: HOJE }), '2026-12');
+    assert.equal(mesDoCalendario({ pedido: 'fevereiro', retirada: null, hoje: HOJE }), '2026-11', 'mês ilegível vira o de hoje');
+    assert.equal(mesDoCalendario({ pedido: '2026-10', retirada: null, hoje: HOJE }), '2026-11', 'mês passado vira o de hoje');
+    assert.equal(mesDoCalendario({ pedido: '', retirada: '2026-02-30', hoje: HOJE }), '2026-11', 'retirada inválida não conta');
   });
 
   test('planeja o aluguel: resumo, valor, conflito e o que falta para confirmar', () => {

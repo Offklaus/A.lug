@@ -461,6 +461,10 @@ select.entrada option { background: var(--superficie); color: var(--tinta); }
 /* ---------- Cadastrar roupa ---------- */
 
 .duas-colunas { display: flex; flex-wrap: wrap; gap: 48px; align-items: flex-start; }
+/* O cadastro inteiro fica num fieldset para travar tudo enquanto salva. */
+fieldset.campos-do-envio { margin: 0; padding: 0; border: 0; min-width: 0; }
+fieldset.campos-do-envio:disabled .coluna-fotos,
+fieldset.campos-do-envio:disabled .coluna-formulario > :not(.acoes-do-formulario) { opacity: 0.6; cursor: progress; }
 .coluna-fotos { flex: 1 1 340px; min-width: 0; max-width: 420px; display: flex; flex-direction: column; gap: 12px; }
 .coluna-formulario { flex: 999 1 480px; min-width: 0; }
 

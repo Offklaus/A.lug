@@ -182,6 +182,16 @@ describe('API com banco de dados', { skip: URL_DO_BANCO ? false : MOTIVO_PARA_PU
     }
   });
 
+  test('listas vazias trazem o texto pronto, e listas com itens não trazem', async () => {
+    const nada = 'nada-com-esse-nome';
+    assert.equal((await chamar('GET', `/pecas?busca=${nada}`)).corpo.vazio, 'Nenhuma peça encontrada com esse nome. Confira a grafia ou limpe a busca.');
+    assert.equal((await chamar('GET', '/pecas')).corpo.vazio, null);
+    assert.equal((await chamar('GET', `/alugueis?busca=${nada}`)).corpo.vazio, 'Nenhum aluguel encontrado. Confira a busca ou escolha outro filtro.');
+    assert.equal((await chamar('GET', '/alugueis')).corpo.vazio, null);
+    assert.equal((await chamar('GET', `/clientes?busca=${nada}`)).corpo.vazio, 'Nenhum cliente encontrado. Confira a grafia ou cadastre um cliente novo.');
+    assert.equal((await chamar('GET', '/clientes')).corpo.vazio, null);
+  });
+
   test('cancelar libera os dias e devolver só depois da retirada', async () => {
     const { corpo: lista } = await chamar('GET', '/alugueis?situacao=agendado');
     const doDia16 = lista.alugueis.find((a) => a.dataRetirada === '2026-12-16');

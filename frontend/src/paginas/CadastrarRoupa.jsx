@@ -142,6 +142,8 @@ export function CadastrarRoupa() {
   }
 
   function adicionarFotos(arquivos) {
+    // O fieldset travado não segura fotos soltas na área de arrastar: durante o envio, elas ficam de fora.
+    if (salvando) return;
     const novas = Array.from(arquivos, (arquivo) => ({ arquivo, url: URL.createObjectURL(arquivo) }));
     setFotos((atuais) => [...atuais, ...novas]);
     limparErro('fotos');
@@ -209,128 +211,132 @@ export function CadastrarRoupa() {
 
       {opcoes.erro && <AvisoDeErro mensagem={opcoes.erro.message} aoTentarDeNovo={opcoes.recarregar} />}
 
-      <form className="duas-colunas" ref={formulario} onSubmit={salvar} noValidate>
-        <AreaDeFotos
-          fotos={fotos}
-          texto={opcoes.dados?.fotos.texto}
-          tipos={opcoes.dados?.fotos.tipos.join(', ') ?? 'image/png, image/jpeg'}
-          erro={erros.fotos}
-          aoAdicionar={adicionarFotos}
-          aoRemover={removerFoto}
-          entrada={entradaDeFotos}
-        />
+      <form ref={formulario} onSubmit={salvar} noValidate>
+        {/* Enquanto salva, nada muda: o que fosse editado nesse meio-tempo seria apagado pelo recomeçar. */}
+        <fieldset className="duas-colunas campos-do-envio" disabled={salvando} aria-busy={salvando}>
+          <AreaDeFotos
+            fotos={fotos}
+            texto={opcoes.dados?.fotos.texto}
+            tipos={opcoes.dados?.fotos.tipos.join(', ') ?? 'image/png, image/jpeg'}
+            erro={erros.fotos}
+            aoAdicionar={adicionarFotos}
+            aoRemover={removerFoto}
+            entrada={entradaDeFotos}
+          />
 
-        <div className="coluna-formulario formulario">
-          <CampoDeTexto id="nome" rotulo="Nome da peça" erro={erros.nome} valor={campos.nome} aoMudar={mudar('nome')} maxLength={120} placeholder="Ex.: Vestido longo Serena" autoComplete="off" />
+          <div className="coluna-formulario formulario">
+            <CampoDeTexto id="nome" rotulo="Nome da peça" erro={erros.nome} valor={campos.nome} aoMudar={mudar('nome')} maxLength={120} placeholder="Ex.: Vestido longo Serena" autoComplete="off" />
 
-          <div className="grupo">
-            <CampoDeTexto id="categoria" como="select" rotulo="Categoria" erro={erros.categoria} valor={categoria} aoMudar={mudar('categoria')}>
-              {(opcoes.dados?.categorias ?? []).map((item) => (
-                <option key={item} value={item}>{item}</option>
-              ))}
-            </CampoDeTexto>
-            <CampoDeTexto id="ocasiao" como="select" rotulo="Ocasião" erro={erros.ocasiao} valor={campos.ocasiao} aoMudar={mudar('ocasiao')}>
-              <option value="">Sem ocasião definida</option>
-              {(opcoes.dados?.ocasioes ?? []).map((item) => (
-                <option key={item} value={item}>{item}</option>
-              ))}
-            </CampoDeTexto>
-          </div>
-
-          <div className="campo">
-            <span className="campo__rotulo" id="rotulo-tamanho">Tamanho</span>
-            <div
-              className="chips"
-              role="group"
-              tabIndex={-1}
-              aria-labelledby="rotulo-tamanho"
-              aria-invalid={erros.tamanho ? true : undefined}
-              aria-describedby={erros.tamanho ? 'erro-tamanho' : undefined}
-            >
-              {(opcoes.dados?.tamanhos ?? []).map((item) => (
-                <button key={item} type="button" className="chip chip--tamanho" aria-pressed={item === tamanho} onClick={() => escolherTamanho(item)}>
-                  {item}
-                </button>
-              ))}
+            <div className="grupo">
+              <CampoDeTexto id="categoria" como="select" rotulo="Categoria" erro={erros.categoria} valor={categoria} aoMudar={mudar('categoria')}>
+                {(opcoes.dados?.categorias ?? []).map((item) => (
+                  <option key={item} value={item}>{item}</option>
+                ))}
+              </CampoDeTexto>
+              <CampoDeTexto id="ocasiao" como="select" rotulo="Ocasião" erro={erros.ocasiao} valor={campos.ocasiao} aoMudar={mudar('ocasiao')}>
+                <option value="">Sem ocasião definida</option>
+                {(opcoes.dados?.ocasioes ?? []).map((item) => (
+                  <option key={item} value={item}>{item}</option>
+                ))}
+              </CampoDeTexto>
             </div>
-            {erros.tamanho && <p className="campo__erro" id="erro-tamanho">{erros.tamanho}</p>}
-          </div>
 
-          <div className="grupo">
-            <CampoDeTexto id="cor" rotulo="Cor" erro={erros.cor} valor={campos.cor} aoMudar={mudar('cor')} maxLength={60} placeholder="Ex.: Azul serenata" />
-            <CampoDeTexto id="tecido" rotulo="Tecido" erro={erros.tecido} valor={campos.tecido} aoMudar={mudar('tecido')} maxLength={60} placeholder="Ex.: Crepe de seda" />
-          </div>
-
-          <div className="campo">
-            <div className="caracteristicas__topo">
-              <span className="campo__rotulo" id="rotulo-caracteristicas">Características</span>
-              <span className="legenda" aria-live="polite">
-                {totalMarcadas === 1 ? '1 selecionada' : `${totalMarcadas} selecionadas`}
-              </span>
-            </div>
-            <div
-              className="chips"
-              role="group"
-              tabIndex={-1}
-              aria-labelledby="rotulo-caracteristicas"
-              aria-invalid={erros.caracteristicas ? true : undefined}
-              aria-describedby={erros.caracteristicas ? 'erro-caracteristicas' : undefined}
-            >
-              {lista.map((nome) => {
-                const marcada = marcadas.includes(nome);
-                return (
-                  <button key={nome} type="button" className="chip" aria-pressed={marcada} onClick={() => alternarCaracteristica(nome)}>
-                    {marcada && <Icone nome="certo" tamanho={14} traco={1.6} />}
-                    {nome}
+            <div className="campo">
+              <span className="campo__rotulo" id="rotulo-tamanho">Tamanho</span>
+              <div
+                className="chips"
+                role="group"
+                tabIndex={-1}
+                aria-labelledby="rotulo-tamanho"
+                aria-invalid={erros.tamanho ? true : undefined}
+                aria-describedby={erros.tamanho ? 'erro-tamanho' : undefined}
+              >
+                {(opcoes.dados?.tamanhos ?? []).map((item) => (
+                  <button key={item} type="button" className="chip chip--tamanho" aria-pressed={item === tamanho} onClick={() => escolherTamanho(item)}>
+                    {item}
                   </button>
-                );
-              })}
+                ))}
+              </div>
+              {erros.tamanho && <p className="campo__erro" id="erro-tamanho">{erros.tamanho}</p>}
             </div>
-            {erros.caracteristicas && <p className="campo__erro" id="erro-caracteristicas">{erros.caracteristicas}</p>}
-            <div className="nova-caracteristica">
-              <CampoDeTexto
-                id="nova-caracteristica"
-                rotulo="Outra característica"
-                leve
-                valor={novaCaracteristica}
-                aoMudar={setNovaCaracteristica}
-                maxLength={60}
-                placeholder="Ex.: Cauda removível"
-                autoComplete="off"
-                onKeyDown={(evento) => {
-                  if (evento.key === 'Enter') {
-                    evento.preventDefault();
-                    adicionarCaracteristica();
-                  }
-                }}
-              />
-              <button className="botao botao--secundario" type="button" onClick={adicionarCaracteristica}>
-                Adicionar
+
+            <div className="grupo">
+              <CampoDeTexto id="cor" rotulo="Cor" erro={erros.cor} valor={campos.cor} aoMudar={mudar('cor')} maxLength={60} placeholder="Ex.: Azul serenata" />
+              <CampoDeTexto id="tecido" rotulo="Tecido" erro={erros.tecido} valor={campos.tecido} aoMudar={mudar('tecido')} maxLength={60} placeholder="Ex.: Crepe de seda" />
+            </div>
+
+            <div className="campo">
+              <div className="caracteristicas__topo">
+                <span className="campo__rotulo" id="rotulo-caracteristicas">Características</span>
+                {/* Exceção decidida: o contador só conta o que está marcado no formulário, antes de ir para a API. */}
+                <span className="legenda" aria-live="polite">
+                  {totalMarcadas === 1 ? '1 selecionada' : `${totalMarcadas} selecionadas`}
+                </span>
+              </div>
+              <div
+                className="chips"
+                role="group"
+                tabIndex={-1}
+                aria-labelledby="rotulo-caracteristicas"
+                aria-invalid={erros.caracteristicas ? true : undefined}
+                aria-describedby={erros.caracteristicas ? 'erro-caracteristicas' : undefined}
+              >
+                {lista.map((nome) => {
+                  const marcada = marcadas.includes(nome);
+                  return (
+                    <button key={nome} type="button" className="chip" aria-pressed={marcada} onClick={() => alternarCaracteristica(nome)}>
+                      {marcada && <Icone nome="certo" tamanho={14} traco={1.6} />}
+                      {nome}
+                    </button>
+                  );
+                })}
+              </div>
+              {erros.caracteristicas && <p className="campo__erro" id="erro-caracteristicas">{erros.caracteristicas}</p>}
+              <div className="nova-caracteristica">
+                <CampoDeTexto
+                  id="nova-caracteristica"
+                  rotulo="Outra característica"
+                  leve
+                  valor={novaCaracteristica}
+                  aoMudar={setNovaCaracteristica}
+                  maxLength={60}
+                  placeholder="Ex.: Cauda removível"
+                  autoComplete="off"
+                  onKeyDown={(evento) => {
+                    if (evento.key === 'Enter') {
+                      evento.preventDefault();
+                      adicionarCaracteristica();
+                    }
+                  }}
+                />
+                <button className="botao botao--secundario" type="button" onClick={adicionarCaracteristica}>
+                  Adicionar
+                </button>
+              </div>
+            </div>
+
+            <CampoDeTexto id="cuidados" como="textarea" rows={2} rotulo="Cuidados com a peça" erro={erros.cuidados} valor={campos.cuidados} aoMudar={mudar('cuidados')} maxLength={500} />
+
+            <div className="grupo">
+              <CampoDeTexto id="diaria" rotulo="Valor da diária" prefixo="R$" erro={erros.valorDiaria} valor={campos.valorDiaria} aoMudar={mudar('valorDiaria')} inputMode="decimal" placeholder="0,00" autoComplete="off" />
+              <CampoDeTexto id="caucao" rotulo="Caução" prefixo="R$" erro={erros.caucao} valor={campos.caucao} aoMudar={mudar('caucao')} inputMode="decimal" placeholder="0,00" autoComplete="off" />
+            </div>
+
+            {mensagem?.tipo === 'sucesso' && (
+              <AvisoDeSucesso mensagem={mensagem.texto} ref={avisoDeSucesso}>
+                <Link className="botao-texto" to="/">Ver acervo</Link>
+              </AvisoDeSucesso>
+            )}
+            {mensagem?.tipo === 'erro' && <AvisoDeErro mensagem={mensagem.texto} />}
+
+            <div className="acoes-do-formulario">
+              <button className="botao" type="submit" disabled={salvando}>
+                {salvando ? 'Salvando…' : 'Salvar roupa'}
               </button>
+              <Link className="botao botao--secundario" to="/">Cancelar</Link>
             </div>
           </div>
-
-          <CampoDeTexto id="cuidados" como="textarea" rows={2} rotulo="Cuidados com a peça" erro={erros.cuidados} valor={campos.cuidados} aoMudar={mudar('cuidados')} maxLength={500} />
-
-          <div className="grupo">
-            <CampoDeTexto id="diaria" rotulo="Valor da diária" prefixo="R$" erro={erros.valorDiaria} valor={campos.valorDiaria} aoMudar={mudar('valorDiaria')} inputMode="decimal" placeholder="0,00" autoComplete="off" />
-            <CampoDeTexto id="caucao" rotulo="Caução" prefixo="R$" erro={erros.caucao} valor={campos.caucao} aoMudar={mudar('caucao')} inputMode="decimal" placeholder="0,00" autoComplete="off" />
-          </div>
-
-          {mensagem?.tipo === 'sucesso' && (
-            <AvisoDeSucesso mensagem={mensagem.texto} ref={avisoDeSucesso}>
-              <Link className="botao-texto" to="/">Ver acervo</Link>
-            </AvisoDeSucesso>
-          )}
-          {mensagem?.tipo === 'erro' && <AvisoDeErro mensagem={mensagem.texto} />}
-
-          <div className="acoes-do-formulario">
-            <button className="botao" type="submit" disabled={salvando}>
-              {salvando ? 'Salvando…' : 'Salvar roupa'}
-            </button>
-            <Link className="botao botao--secundario" to="/">Cancelar</Link>
-          </div>
-        </div>
+        </fieldset>
       </form>
     </main>
   );

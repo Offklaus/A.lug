@@ -136,6 +136,25 @@ export function primeiroNome(nome) {
   return partesDoNome(nome)[0] ?? '';
 }
 
+// codigos: a situação de cada cliente. Com peça em mãos é quem tem aluguel em andamento ou atrasado.
+const COM_PECA_EM_MAOS = ['atrasado', 'em_andamento'];
+
+export function contagemDosClientes(codigos) {
+  return { total: codigos.length, comPecaEmMaos: codigos.filter((codigo) => COM_PECA_EM_MAOS.includes(codigo)).length };
+}
+
+export function textoDaQuantidadeDeAlugueis(total) {
+  if (total === 0) return 'nenhum aluguel';
+  return total === 1 ? '1 aluguel' : `${total} aluguéis`;
+}
+
+// Texto para quando a lista de clientes vem vazia; null quando há clientes na lista.
+export function listaDeClientesVazia({ encontrados, total }) {
+  if (encontrados > 0) return null;
+  if (total === 0) return 'Nenhum cliente cadastrado ainda. Use Cadastrar cliente para começar.';
+  return 'Nenhum cliente encontrado. Confira a grafia ou cadastre um cliente novo.';
+}
+
 export function resumoDosClientes({ total, comPecaEmMaos }) {
   if (total === 0) return 'Nenhum cliente cadastrado ainda';
   const emMaos = comPecaEmMaos === 0 ? 'nenhum com peça em mãos' : comPecaEmMaos === 1 ? '1 com peça em mãos' : `${comPecaEmMaos} com peças em mãos`;

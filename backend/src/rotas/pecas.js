@@ -8,9 +8,12 @@ import {
   CATEGORIAS,
   OCASIOES,
   TAMANHOS,
+  acervoVazio,
   acoesDaPeca,
+  contagemDoAcervo,
   fichaDaPeca,
   filtrosDoAcervo,
+  pecaPassaNoFiltro,
   resumoDoAcervo,
   situacaoDaPeca,
   validarPeca
@@ -79,19 +82,18 @@ export function rotasDePecas({ pool, hoje }) {
     const todas = pecas.rows
       .map((linha) => comSituacao(apresentarPeca(linha), porPeca.get(linha.id) ?? [], dia))
       .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
-    const disponiveis = todas.filter((peca) => peca.situacao.codigo === 'disponivel').length;
-    const resumo = { total: todas.length, disponiveis, alugadas: todas.length - disponiveis };
+    const resumo = contagemDoAcervo(todas.map((peca) => peca.situacao.codigo));
 
     const filtro = req.query.situacao;
     const termo = semAcento(req.query.busca);
-    const lista = todas.filter((peca) => {
-      let passaFiltro = true;
-      if (filtro === 'disponivel') passaFiltro = peca.situacao.codigo === 'disponivel';
-      if (filtro === 'alugada') passaFiltro = peca.situacao.codigo !== 'disponivel';
-      return passaFiltro && (!termo || semAcento(peca.nome).includes(termo));
-    });
+    const lista = todas.filter((peca) => pecaPassaNoFiltro(peca.situacao.codigo, filtro) && (!termo || semAcento(peca.nome).includes(termo)));
 
-    res.json({ resumo: { ...resumo, texto: resumoDoAcervo(resumo) }, filtros: filtrosDoAcervo(resumo, filtro), pecas: lista });
+    res.json({
+      resumo: { ...resumo, texto: resumoDoAcervo(resumo) },
+      filtros: filtrosDoAcervo(resumo, filtro),
+      vazio: acervoVazio({ encontradas: lista.length, total: resumo.total, busca: termo }),
+      pecas: lista
+    });
   });
 
   // Listas do formulário de cadastro: as mesmas que a validação aceita.

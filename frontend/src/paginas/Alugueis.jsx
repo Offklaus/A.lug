@@ -107,7 +107,7 @@ export function Alugueis() {
     gravar({ situacao: 'atrasado', busca: '' });
   }
 
-  const semAlugueis = dados && dados.alugueis.length === 0;
+  const semAlugueis = Boolean(dados?.vazio);
 
   return (
     <main className="conteudo conteudo--compacto">
@@ -177,13 +177,7 @@ export function Alugueis() {
         </table>
       </div>
 
-      {semAlugueis && (
-        <p className="vazio">
-          {dados.resumo.total === 0
-            ? 'Nenhum aluguel ainda. Use Novo aluguel para registrar o primeiro.'
-            : 'Nenhum aluguel encontrado. Confira a busca ou escolha outro filtro.'}
-        </p>
-      )}
+      {semAlugueis && <p className="vazio">{dados.vazio}</p>}
     </main>
   );
 }

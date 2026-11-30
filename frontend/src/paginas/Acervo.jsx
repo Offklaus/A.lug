@@ -28,12 +28,6 @@ function CartaoDaPeca({ peca }) {
   );
 }
 
-function textoSemPecas(dados, busca) {
-  if (dados.resumo.total === 0) return 'Nenhuma peça cadastrada ainda. Use Cadastrar roupa para começar o acervo.';
-  if (busca) return 'Nenhuma peça encontrada com esse nome. Confira a grafia ou limpe a busca.';
-  return 'Nenhuma peça nessa situação agora.';
-}
-
 export function Acervo() {
   useTitulo('Acervo');
   const [ler, gravar] = useParametros();
@@ -62,7 +56,7 @@ export function Acervo() {
       </section>
 
       {erro && <AvisoDeErro mensagem={erro.message} aoTentarDeNovo={recarregar} />}
-      {dados && dados.pecas.length === 0 && <p className="vazio">{textoSemPecas(dados, buscaAplicada)}</p>}
+      {dados?.vazio && <p className="vazio">{dados.vazio}</p>}
 
       <div className="grade-acervo" aria-live="polite">
         {dados?.pecas.map((peca) => (
