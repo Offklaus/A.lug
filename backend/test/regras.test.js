@@ -68,6 +68,8 @@ import {
   validarPeriodo
 } from '../src/regras/alugueis.js';
 import { mesDoCalendario, montarCalendario, proximaSelecao } from '../src/regras/calendario.js';
+import { destinoDepoisDoLogin } from '../src/regras/lojas.js';
+import { DIAS_SEM_USO_PARA_EXPIRAR, novaExpiracao, sessaoExpirada } from '../src/regras/sessao.js';
 
 function camposDoErro(fn) {
   try {
@@ -625,5 +627,38 @@ describe('calendário do novo aluguel', () => {
 
     const comDatasLivres = planejarAluguel({ hoje: HOJE, peca, cliente, reservas: comAtraso, selecao: { retirada: '2026-12-18', devolucao: '2026-12-20' } });
     assert.deepEqual([comDatasLivres.conflito?.mensagem, comDatasLivres.podeConfirmar], [bloqueio, false]);
+  });
+});
+
+describe('sessão', () => {
+  const agora = new Date('2026-12-01T15:00:00Z');
+
+  test('a sessão vale por 7 dias a partir do último uso', () => {
+    assert.equal(DIAS_SEM_USO_PARA_EXPIRAR, 7);
+    assert.equal(novaExpiracao(agora).toISOString(), '2026-12-08T15:00:00.000Z');
+  });
+
+  test('expira no instante marcado, não antes', () => {
+    const sessao = { expiraEm: new Date('2026-12-08T15:00:00Z') };
+    assert.equal(sessaoExpirada(sessao, new Date('2026-12-08T14:59:59Z')), false);
+    assert.equal(sessaoExpirada(sessao, new Date('2026-12-08T15:00:00Z')), true);
+    assert.equal(sessaoExpirada(sessao, new Date('2026-12-20T00:00:00Z')), true);
+  });
+
+  test('sessão sem data de expiração conta como expirada', () => {
+    assert.equal(sessaoExpirada({}, agora), true);
+    assert.equal(sessaoExpirada(null, agora), true);
+  });
+});
+
+describe('destino depois do login', () => {
+  test('conta sem loja vai cadastrar a loja; com loja, vai para o acervo', () => {
+    const conta = { id: 1, nome: 'Ana Prado' };
+    assert.equal(destinoDepoisDoLogin({ conta, loja: null }), '/nova-loja');
+    assert.equal(destinoDepoisDoLogin({ conta, loja: { id: 3 } }), '/');
+  });
+
+  test('sem conta (o login falhou) volta para Entrar com o aviso de erro', () => {
+    assert.equal(destinoDepoisDoLogin({ conta: null, loja: null }), '/entrar?erro=1');
   });
 });

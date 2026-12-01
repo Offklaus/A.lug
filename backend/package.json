@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "express": "^5.1.0",
+    "openid-client": "^6.9.1",
     "pg": "^8.13.1"
   }
 }

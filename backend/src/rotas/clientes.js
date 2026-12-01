@@ -1,6 +1,7 @@
 // Rotas dos clientes: /api/clientes
 import { Router } from 'express';
 
+import { comLoja } from '../db.js';
 import { situacaoDoAluguel } from '../regras/alugueis.js';
 import {
   combinaComBusca,
@@ -49,14 +50,17 @@ function codigoDaSituacao(linha, dia) {
 
 export function rotasDeClientes({ pool, hoje }) {
   const rotas = Router();
+  // Cada pedido roda na loja da sessão: o RLS do banco e o filtro por loja_id (princípio VI).
+  const naLoja = (req, trabalho) => comLoja(pool, req.sessao.loja.id, trabalho);
 
   // ?busca=nome, CPF ou telefone
   rotas.get('/', async (req, res) => {
     const dia = hoje();
-    const [clientes, alugueis] = await Promise.all([
-      pool.query('SELECT * FROM clientes'),
-      pool.query("SELECT cliente_id, data_retirada, data_devolucao, status, devolvido_em FROM alugueis WHERE status <> 'cancelado'")
-    ]);
+    const lojaId = req.sessao.loja.id;
+    const [clientes, alugueis] = await naLoja(req, (db) => Promise.all([
+      db.query('SELECT * FROM clientes WHERE loja_id = $1', [lojaId]),
+      db.query("SELECT cliente_id, data_retirada, data_devolucao, status, devolvido_em FROM alugueis WHERE loja_id = $1 AND status <> 'cancelado'", [lojaId])
+    ]));
 
     const codigosPorCliente = new Map();
     for (const linha of alugueis.rows) {
@@ -91,23 +95,25 @@ export function rotasDeClientes({ pool, hoje }) {
     });
   });
 
+  // O loja_id vem da loja da transação; o CPF só não pode repetir dentro da mesma loja.
   rotas.post('/', async (req, res) => {
     const dados = validarCliente(req.body);
-    let linha;
-    try {
-      const { rows } = await pool.query(
-        `INSERT INTO clientes (nome, cpf, telefone, email, busto_cm, cintura_cm, quadril_cm, altura_m)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-         RETURNING *`,
-        [dados.nome, dados.cpf, dados.telefone, dados.email, dados.bustoCm, dados.cinturaCm, dados.quadrilCm, dados.alturaM]
-      );
-      [linha] = rows;
-    } catch (erro) {
-      if (erro.code === '23505') {
-        throw new Conflito('cpf_ja_cadastrado', 'Já existe um cliente com esse CPF.', { campos: { cpf: 'Já existe um cliente com esse CPF.' } });
+    const linha = await naLoja(req, async (db) => {
+      try {
+        const { rows } = await db.query(
+          `INSERT INTO clientes (nome, cpf, telefone, email, busto_cm, cintura_cm, quadril_cm, altura_m)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+           RETURNING *`,
+          [dados.nome, dados.cpf, dados.telefone, dados.email, dados.bustoCm, dados.cinturaCm, dados.quadrilCm, dados.alturaM]
+        );
+        return rows[0];
+      } catch (erro) {
+        if (erro.code === '23505') {
+          throw new Conflito('cpf_ja_cadastrado', 'Já existe um cliente com esse CPF.', { campos: { cpf: 'Já existe um cliente com esse CPF.' } });
+        }
+        throw erro;
       }
-      throw erro;
-    }
+    });
     res.status(201).json({
       mensagem: 'Cliente cadastrado.',
       cliente: { ...apresentarCliente(linha), situacao: situacaoDoCliente([]), quantidadeDeAlugueis: 0, quantidadeTexto: textoDaQuantidadeDeAlugueis(0) }
@@ -118,18 +124,20 @@ export function rotasDeClientes({ pool, hoje }) {
   rotas.get('/:id', async (req, res) => {
     const dia = hoje();
     const id = idDaRota(req.params.id, 'Cliente não encontrado.');
-    const { rows } = await pool.query('SELECT * FROM clientes WHERE id = $1', [id]);
-    if (rows.length === 0) throw new NaoEncontrado('Cliente não encontrado.');
-
-    const { rows: alugueis } = await pool.query(
-      `${SELECT_DE_ALUGUEIS} WHERE a.cliente_id = $1 AND a.status <> 'cancelado' ORDER BY a.data_retirada DESC`,
-      [id]
-    );
+    const { cliente, alugueis } = await naLoja(req, async (db) => {
+      const { rows } = await db.query('SELECT * FROM clientes WHERE id = $1 AND loja_id = $2', [id, req.sessao.loja.id]);
+      if (rows.length === 0) throw new NaoEncontrado('Cliente não encontrado.');
+      const { rows: doCliente } = await db.query(
+        `${SELECT_DE_ALUGUEIS} WHERE a.cliente_id = $1 AND a.status <> 'cancelado' ORDER BY a.data_retirada DESC`,
+        [id]
+      );
+      return { cliente: rows[0], alugueis: doCliente };
+    });
     const historico = alugueis.map((linha) => apresentarAluguel(linha, dia));
 
     res.json({
       cliente: {
-        ...apresentarCliente(rows[0]),
+        ...apresentarCliente(cliente),
         situacao: situacaoDoCliente(historico.map((a) => a.situacao.codigo)),
         quantidadeDeAlugueis: historico.length,
         quantidadeTexto: textoDaQuantidadeDeAlugueis(historico.length)

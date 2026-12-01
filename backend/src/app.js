@@ -7,6 +7,7 @@ import express from 'express';
 import { rotasDeAlugueis } from './rotas/alugueis.js';
 import { rotasDeClientes } from './rotas/clientes.js';
 import { LIMITE_DO_CADASTRO_DE_PECA, rotasDePecas } from './rotas/pecas.js';
+import { carregarSessao, conferirOrigem, exigirLoja, exigirSessao } from './sessao.js';
 import { ErroDeNegocio, hojeNaLoja } from './util.js';
 
 // As telas são geradas pelo Vite (frontend: npm run build) e o backend publica o resultado.
@@ -24,23 +25,37 @@ const POLITICA_DE_CONTEUDO = [
   "form-action 'self'"
 ].join('; ');
 
-export function criarApp({ pool, hoje = () => hojeNaLoja() }) {
+// urlPublica: endereço pelo qual as pessoas abrem o sistema. Com https, o cookie vai com Secure.
+// origensPermitidas: de onde podem vir os pedidos que mudam dados (por padrão, só a urlPublica).
+export function criarApp({ pool, hoje = () => hojeNaLoja(), agora = () => new Date(), urlPublica = 'http://localhost:3000', origensPermitidas }) {
+  const seguro = urlPublica.startsWith('https://');
+  const origens = origensPermitidas ?? [new URL(urlPublica).origin];
+
   const app = express();
   app.disable('x-powered-by');
   app.use((req, res, proximo) => {
     res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Content-Security-Policy': POLITICA_DE_CONTEUDO });
     proximo();
   });
-  // O cadastro de peça leva as fotos junto, então só ele aceita um corpo grande. O resto fica em 100 kb.
-  app.post('/api/pecas', express.json({ limit: LIMITE_DO_CADASTRO_DE_PECA }));
-  app.use(express.json({ limit: '100kb' }));
 
   const contexto = { pool, hoje };
 
+  // Sem dados da loja: serve para conferir se a API e o banco estão no ar.
   app.get('/api/saude', async (req, res) => {
     await pool.query('SELECT 1');
     res.json({ ok: true, hoje: hoje() });
   });
+
+  // Daqui em diante, a API exige sessão e loja (princípios V e VI). A sessão é conferida antes de
+  // ler o corpo, para ninguém sem login fazer o servidor ler um pedido grande.
+  app.use('/api', conferirOrigem(origens), carregarSessao({ pool, agora, seguro }));
+  app.use('/api', exigirSessao);
+  app.use('/api', exigirLoja);
+
+  // O cadastro de peça leva as fotos junto, então só ele aceita um corpo grande. O resto fica em 100 kb.
+  app.post('/api/pecas', express.json({ limit: LIMITE_DO_CADASTRO_DE_PECA }));
+  app.use(express.json({ limit: '100kb' }));
+
   app.use('/api/pecas', rotasDePecas(contexto));
   app.use('/api/clientes', rotasDeClientes(contexto));
   app.use('/api/alugueis', rotasDeAlugueis(contexto));

@@ -32,8 +32,8 @@ Motivo: os testes são os critérios de aceite executáveis do sistema; sem eles
 - A regra principal (uma peça não pode ser alugada num período em que já está alugada) MUST ser
   garantida no PostgreSQL pela constraint `alugueis_sem_sobreposicao`, além da regra no backend.
   Pedidos simultâneos para a mesma peça MUST esperar um pelo outro (`FOR UPDATE`).
-- Limites de dados que o banco consegue expressar (tamanhos, valores positivos, CPF único, até 5
-  fotos por peça) MUST ter `CHECK` ou `UNIQUE` correspondente.
+- Limites de dados que o banco consegue expressar (tamanhos, valores positivos, CPF único na loja,
+  até 5 fotos por peça) MUST ter `CHECK` ou `UNIQUE` correspondente.
 - Mudança de esquema MUST entrar como nova migração numerada em `backend/db/migrations/`; uma
   migração já aplicada MUST NOT ser editada.
 - Operação com mais de um comando no banco MUST rodar em transação: uma falha MUST desfazer tudo
@@ -59,21 +59,45 @@ Motivo: uma só fonte da verdade; as telas nunca divergem das regras.
 
 - O CPF MUST NOT sair inteiro da API, só mascarado (`•••.444.777-••`), e a busca por CPF MUST
   exigir os 11 dígitos.
-- Enquanto não houver login, a API MUST escutar só em `127.0.0.1` (`HOST`); abrir para a rede
-  MUST esperar a autenticação.
-- Senhas e URLs de banco MUST ficar no `.env`, fora do git; o `.env.example` traz só valores de
-  exemplo.
-- Fotos MUST ser conferidas pelos bytes do arquivo (JPG ou PNG), não pelo tipo que o navegador
-  informa.
+- A API MUST escutar só em `127.0.0.1` (`HOST`), a menos que valham juntos: login ativo, HTTPS na
+  frente (`URL_PUBLICA` começando com `https://`) e cookie de sessão `HttpOnly`, `SameSite=Lax` e
+  `Secure`. O servidor MUST se recusar a subir aberto para a rede sem HTTPS.
+- O login MUST ser feito pelo Google (OpenID Connect no backend) e exigir e-mail verificado; a API
+  MUST NOT guardar senhas.
+- A sessão MUST ficar no banco só como hash do token, nunca o token; ela expira após 7 dias sem
+  uso, e Sair MUST apagá-la.
+- Pedidos que mudam dados (`POST`, `PUT`, `DELETE`) MUST trazer `Origin` igual à do sistema.
+- Senhas, URLs de banco e segredos do OAuth (`GOOGLE_CLIENT_SECRET`) MUST ficar no `.env`, fora do
+  git; o `.env.example` traz só valores de exemplo.
+- Fotos e logos MUST ser conferidas pelos bytes do arquivo (JPG ou PNG), não pelo tipo que o
+  navegador informa.
 - IDs fora do limite do banco MUST ser tratados como não encontrados.
 
-Motivo: dados pessoais de clientes e um sistema ainda sem autenticação exigem o mínimo de
-exposição.
+Motivo: dados pessoais de clientes e um sistema aberto na internet exigem o mínimo de exposição.
+
+### VI. Cada loja só vê os próprios dados
+
+- Toda tabela de negócio (peças, fotos, clientes, aluguéis e as que vierem) MUST ter
+  `loja_id NOT NULL`, e relações entre elas MUST usar chaves compostas com `loja_id` (a peça e o
+  cliente de um aluguel são da mesma loja do aluguel).
+- Toda consulta de uma requisição com loja MUST rodar em `comLoja(pool, lojaId, trabalho)`
+  (transação com `alug.loja_id`) e filtrar pela loja da sessão. Uma consulta fora de `comLoja`
+  numa rota com loja é bug de isolamento.
+- O PostgreSQL MUST garantir a separação com Row Level Security (`ENABLE` e `FORCE`) em toda
+  tabela com `loja_id`; sem a loja configurada, nenhuma linha aparece (falha fechada).
+- A API MUST conectar com um papel sem `SUPERUSER` nem `BYPASSRLS`, e MUST se recusar a subir com
+  um papel assim. Em produção, SHOULD usar o papel `alug_app`, que não é dono das tabelas.
+- Um id de outra loja MUST responder 404, igual a um que não existe.
+- Toda rota nova MUST ter teste de isolamento com duas lojas em `backend/test/isolamento.test.js`.
+
+Motivo: os clientes e o movimento de uma loja só interessam a ela; um esquecimento numa consulta
+não pode vazar dados para outra loja.
 
 ## Restrições técnicas e convenções
 
 - Backend: Node.js 22 (JavaScript, ES modules) e Express 5.
 - Banco: PostgreSQL 17 com SQL puro pela biblioteca `pg`, sem ORM.
+- Login: Google, por OpenID Connect com `openid-client`, feito no backend.
 - Frontend: React 19, React Router 8 e Vite 8, em JavaScript (JSX). O build (`frontend/dist`) é
   publicado pelo próprio backend.
 - Dinheiro MUST ser inteiro em centavos; datas MUST ser texto `AAAA-MM-DD`; "hoje" MUST usar o
@@ -89,7 +113,7 @@ exposição.
 - Mudança visível na tela MUST ser conferida no navegador (pelo Vite), com o console sem erros,
   antes de ser dada como pronta.
 - Mudança de convenção do projeto MUST atualizar o `CLAUDE.md` na mesma entrega.
-- Toda revisão de código MUST verificar os princípios I a V; um desvio MUST ser corrigido ou
+- Toda revisão de código MUST verificar os princípios I a VI; um desvio MUST ser corrigido ou
   justificado na seção de complexidade do plano.
 - Funcionalidade nova MUST seguir o fluxo do Spec Kit, nesta ordem: especificação (`spec.md`),
   plano (`plan.md`), tarefas (`tasks.md`) e implementação.
@@ -104,6 +128,6 @@ exposição.
 - Versionamento semântico: MAJOR para remover ou redefinir um princípio; MINOR para princípio ou
   seção nova, ou orientação ampliada; PATCH para redação e correções sem mudança de sentido.
 - Conformidade: todo plano (`/speckit-plan`) MUST passar pela checagem desta constituição, e toda
-  revisão MUST conferir os princípios I a V.
+  revisão MUST conferir os princípios I a VI.
 
-**Version**: 1.0.0 | **Ratified**: 2026-11-30 | **Last Amended**: 2026-11-30
+**Version**: 1.1.0 | **Ratified**: 2026-11-30 | **Last Amended**: 2026-12-01

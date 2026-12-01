@@ -10,6 +10,14 @@ export class ErroDaApi extends Error {
   }
 }
 
+// Sem sessão (401), a pessoa vai para Entrar; com conta e sem loja (sem_loja), para o cadastro da
+// loja. O endereço vem do código que a API devolve: a tela não decide quem pode entrar.
+function destinoDoErro(status, erro) {
+  if (status === 401) return '/entrar';
+  if (erro?.codigo === 'sem_loja') return '/nova-loja';
+  return null;
+}
+
 export async function api(caminho, { metodo = 'GET', corpo, sinal } = {}) {
   let resposta;
   try {
@@ -24,7 +32,11 @@ export async function api(caminho, { metodo = 'GET', corpo, sinal } = {}) {
     throw new ErroDaApi(0, { codigo: 'sem_conexao', mensagem: 'Não consegui falar com o sistema. Confira se ele está ligado e tente de novo.' });
   }
   const dados = await resposta.json().catch(() => null);
-  if (!resposta.ok) throw new ErroDaApi(resposta.status, dados?.erro);
+  if (!resposta.ok) {
+    const destino = destinoDoErro(resposta.status, dados?.erro);
+    if (destino && window.location.pathname !== destino) window.location.assign(destino);
+    throw new ErroDaApi(resposta.status, dados?.erro);
+  }
   return dados;
 }
 

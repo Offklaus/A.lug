@@ -48,6 +48,47 @@ export async function transacao(pool, trabalho) {
   }
 }
 
+// Toda consulta de uma requisição com loja passa por aqui: a transação só enxerga a loja
+// configurada nela (RLS, migração 003). O true do set_config faz a configuração morrer com a
+// transação, então a conexão volta limpa para o pool.
+export async function comLoja(pool, lojaId, trabalho) {
+  if (!Number.isInteger(lojaId) || lojaId < 1) {
+    throw new Error(`comLoja precisa do id da loja (recebeu ${JSON.stringify(lojaId)}).`);
+  }
+  return transacao(pool, async (conexao) => {
+    await conexao.query("SELECT set_config('alug.loja_id', $1, true)", [String(lojaId)]);
+    return trabalho(conexao);
+  });
+}
+
+// RLS não vale para SUPERUSER nem para BYPASSRLS: com um papel assim, uma loja poderia ver os dados
+// de outra se uma consulta esquecesse o filtro. A API se recusa a subir com ele (princípio VI).
+export async function conferirPapelDaApi(pool) {
+  const { rows } = await pool.query('SELECT rolname, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user');
+  const [papel] = rows;
+  if (papel.rolsuper || papel.rolbypassrls) {
+    throw new Error(
+      `O papel "${papel.rolname}" do banco ignora a separação entre lojas (SUPERUSER ou BYPASSRLS). `
+      + 'Use um papel comum na DATABASE_URL, como o alug_app (veja backend/.env.example).'
+    );
+  }
+}
+
+// Papel recomendado para a API em produção: não é dono das tabelas, então nem consegue desligar o
+// RLS. Ele é criado à parte (specs/002-varias-lojas/quickstart.md); cada migrar acerta as permissões.
+const PAPEL_DA_API = 'alug_app';
+
+async function concederAoPapelDaApi(pool) {
+  const { rows } = await pool.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [PAPEL_DA_API]);
+  if (rows.length === 0) return;
+  await pool.query(`
+    GRANT USAGE ON SCHEMA public TO ${PAPEL_DA_API};
+    GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ${PAPEL_DA_API};
+    GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO ${PAPEL_DA_API};
+    REVOKE ALL ON schema_migrations FROM ${PAPEL_DA_API};
+  `);
+}
+
 export async function migrar(pool) {
   await pool.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
     nome text PRIMARY KEY,
@@ -68,25 +109,35 @@ export async function migrar(pool) {
     });
     novas.push(arquivo);
   }
+  await concederAoPapelDaApi(pool);
   return novas;
 }
 
-// Só carrega os dados de exemplo num banco sem peças, para nunca misturar com dados reais.
+// A loja dos dados que já existiam antes das várias lojas (migração 003).
+export const LOJA_INICIAL = 1;
+
+// Os dados de exemplo entram na loja inicial, e só se ela ainda não tem peças, para nunca misturar
+// com dados reais. O loja_id de cada linha vem da loja configurada na transação.
 export async function carregarExemplo(pool) {
-  const { rows } = await pool.query('SELECT count(*) AS total FROM pecas');
-  if (rows[0].total > 0) return false;
   const sql = await readFile(path.join(PASTA_DB, 'dados-de-exemplo.sql'), 'utf8');
-  await transacao(pool, (conexao) => conexao.query(sql));
-  return true;
+  return comLoja(pool, LOJA_INICIAL, async (conexao) => {
+    const { rows } = await conexao.query('SELECT count(*) AS total FROM pecas');
+    if (rows[0].total > 0) return false;
+    await conexao.query(sql);
+    return true;
+  });
 }
 
+// Migrações e dados de exemplo rodam com o papel dono das tabelas. Quando a API usa outro papel
+// (alug_app), o dono vai em DATABASE_URL_DAS_MIGRACOES.
 async function executar(comando) {
-  if (!process.env.DATABASE_URL) {
+  const url = process.env.DATABASE_URL_DAS_MIGRACOES || process.env.DATABASE_URL;
+  if (!url) {
     console.error('Defina DATABASE_URL no arquivo backend/.env (veja backend/.env.example).');
     process.exitCode = 1;
     return;
   }
-  const pool = criarPool(process.env.DATABASE_URL);
+  const pool = criarPool(url);
   try {
     if (comando === 'migrar') {
       const novas = await migrar(pool);
@@ -96,7 +147,7 @@ async function executar(comando) {
       if (await carregarExemplo(pool)) {
         console.log('Dados de exemplo carregados.');
       } else {
-        console.error('O banco já tem peças cadastradas. Os dados de exemplo só entram num banco vazio.');
+        console.error('A loja inicial já tem peças cadastradas. Os dados de exemplo só entram nela vazia.');
         process.exitCode = 1;
       }
     } else {

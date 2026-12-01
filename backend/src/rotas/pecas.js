@@ -1,7 +1,7 @@
 // Rotas do acervo: /api/pecas
 import { Router } from 'express';
 
-import { transacao } from '../db.js';
+import { comLoja } from '../db.js';
 import { FOTOS_POR_PECA, TAMANHO_MAXIMO_DA_FOTO, TEXTO_DAS_FOTOS, TIPOS_DE_FOTO, validarFotos } from '../regras/fotos.js';
 import {
   CARACTERISTICAS_SUGERIDAS,
@@ -63,14 +63,17 @@ function comSituacao(peca, alugueis, dia) {
 
 export function rotasDePecas({ pool, hoje }) {
   const rotas = Router();
+  // Cada pedido roda na loja da sessão: o RLS do banco e o filtro por loja_id (princípio VI).
+  const naLoja = (req, trabalho) => comLoja(pool, req.sessao.loja.id, trabalho);
 
   // ?situacao=todas|disponivel|alugada  ?busca=texto
   rotas.get('/', async (req, res) => {
     const dia = hoje();
-    const [pecas, alugueis] = await Promise.all([
-      pool.query(SELECT_DE_PECAS),
-      pool.query("SELECT peca_id, data_retirada, data_devolucao, status FROM alugueis WHERE status = 'ativo'")
-    ]);
+    const lojaId = req.sessao.loja.id;
+    const [pecas, alugueis] = await naLoja(req, (db) => Promise.all([
+      db.query(`${SELECT_DE_PECAS} WHERE p.loja_id = $1`, [lojaId]),
+      db.query("SELECT peca_id, data_retirada, data_devolucao, status FROM alugueis WHERE loja_id = $1 AND status = 'ativo'", [lojaId])
+    ]));
 
     const porPeca = new Map();
     for (const linha of alugueis.rows) {
@@ -107,12 +110,12 @@ export function rotasDePecas({ pool, hoje }) {
     });
   });
 
-  // Peça e fotos entram juntas: ou tudo é gravado, ou nada.
+  // Peça e fotos entram juntas: ou tudo é gravado, ou nada. O loja_id vem da loja da transação.
   rotas.post('/', async (req, res) => {
     const corpo = req.body ?? {};
     const [peca, fotos] = validarJuntos(() => validarPeca(corpo), () => validarFotos(corpo.fotos));
 
-    const id = await transacao(pool, async (conexao) => {
+    const cadastrada = await naLoja(req, async (conexao) => {
       const { rows } = await conexao.query(
         `INSERT INTO pecas (nome, categoria, ocasiao, tamanho, cor, tecido, caracteristicas, cuidados, valor_diaria_centavos, caucao_centavos)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
@@ -125,36 +128,38 @@ export function rotasDePecas({ pool, hoje }) {
           [rows[0].id, indice + 1, foto.tipo, foto.conteudo, foto.tamanhoBytes]
         );
       }
-      return rows[0].id;
+      const { rows: [linha] } = await conexao.query(`${SELECT_DE_PECAS} WHERE p.id = $1`, [rows[0].id]);
+      return linha;
     });
 
-    const { rows } = await pool.query(`${SELECT_DE_PECAS} WHERE p.id = $1`, [id]);
     res.status(201).json({
       mensagem: 'Roupa cadastrada. Ela já aparece no acervo como Disponível.',
-      peca: comSituacao(apresentarPeca(rows[0]), [], hoje())
+      peca: comSituacao(apresentarPeca(cadastrada), [], hoje())
     });
   });
 
   // Peça com as fotos e as reservas ativas.
   rotas.get('/:id', async (req, res) => {
     const id = idDaRota(req.params.id, 'Peça não encontrada.');
-    const { rows } = await pool.query(`${SELECT_DE_PECAS} WHERE p.id = $1`, [id]);
-    if (rows.length === 0) throw new NaoEncontrado('Peça não encontrada.');
-
-    const [{ rows: fotos }, { rows: reservas }] = await Promise.all([
-      pool.query('SELECT id FROM pecas_fotos WHERE peca_id = $1 ORDER BY ordem', [id]),
-      pool.query(
-        `SELECT a.id, a.data_retirada, a.data_devolucao, a.status, c.nome AS cliente_nome
-           FROM alugueis a JOIN clientes c ON c.id = a.cliente_id
-          WHERE a.peca_id = $1 AND a.status = 'ativo'
-          ORDER BY a.data_retirada`,
-        [id]
-      )
-    ]);
+    const { peca, fotos, reservas } = await naLoja(req, async (db) => {
+      const { rows } = await db.query(`${SELECT_DE_PECAS} WHERE p.id = $1 AND p.loja_id = $2`, [id, req.sessao.loja.id]);
+      if (rows.length === 0) throw new NaoEncontrado('Peça não encontrada.');
+      const [{ rows: dasFotos }, { rows: dasReservas }] = await Promise.all([
+        db.query('SELECT id FROM pecas_fotos WHERE peca_id = $1 ORDER BY ordem', [id]),
+        db.query(
+          `SELECT a.id, a.data_retirada, a.data_devolucao, a.status, c.nome AS cliente_nome
+             FROM alugueis a JOIN clientes c ON c.id = a.cliente_id
+            WHERE a.peca_id = $1 AND a.status = 'ativo'
+            ORDER BY a.data_retirada`,
+          [id]
+        )
+      ]);
+      return { peca: rows[0], fotos: dasFotos, reservas: dasReservas };
+    });
 
     res.json({
       peca: {
-        ...comSituacao(apresentarPeca(rows[0]), reservas.map(paraRegra), hoje()),
+        ...comSituacao(apresentarPeca(peca), reservas.map(paraRegra), hoje()),
         fotos: fotos.map((foto) => ({ id: foto.id, url: urlDaFoto(id, foto.id) }))
       },
       reservas: reservas.map((linha) => ({
@@ -171,7 +176,10 @@ export function rotasDePecas({ pool, hoje }) {
   rotas.get('/:id/fotos/:fotoId', async (req, res) => {
     const id = idDaRota(req.params.id, 'Foto não encontrada.');
     const fotoId = idDaRota(req.params.fotoId, 'Foto não encontrada.');
-    const { rows } = await pool.query('SELECT tipo, conteudo FROM pecas_fotos WHERE id = $1 AND peca_id = $2', [fotoId, id]);
+    const { rows } = await naLoja(req, (db) => db.query(
+      'SELECT tipo, conteudo FROM pecas_fotos WHERE id = $1 AND peca_id = $2 AND loja_id = $3',
+      [fotoId, id, req.sessao.loja.id]
+    ));
     if (rows.length === 0) throw new NaoEncontrado('Foto não encontrada.');
 
     res.set({ 'Content-Type': rows[0].tipo, 'Cache-Control': 'private, max-age=31536000, immutable' });

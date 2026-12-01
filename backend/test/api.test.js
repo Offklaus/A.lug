@@ -1,51 +1,72 @@
-// Testes da API com um PostgreSQL de verdade.
+// Testes da API com um PostgreSQL de verdade, sempre com a sessão de uma loja.
 // Só rodam com TEST_DATABASE_URL definido, e apagam esse banco a cada execução.
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { criarApp } from '../src/app.js';
-import { criarPool, migrar } from '../src/db.js';
+import { comLoja } from '../src/db.js';
+import { MOTIVO_PARA_PULAR, URL_DO_BANCO, chamador, criarSessaoDeTeste, prepararBanco, subirApp } from './apoio.js';
 
-const URL_DO_BANCO = process.env.TEST_DATABASE_URL;
 const HOJE = '2026-12-01';
-const MOTIVO_PARA_PULAR = 'defina TEST_DATABASE_URL em backend/.env para rodar os testes com banco';
 
 describe('API com banco de dados', { skip: URL_DO_BANCO ? false : MOTIVO_PARA_PULAR }, () => {
   let pool;
-  let servidor;
+  let api;
   let base;
+  let sessao;
+  let chamar;
   let pecaId;
   let clienteId;
 
   before(async () => {
-    const nomeDoBanco = new URL(URL_DO_BANCO).pathname.slice(1);
-    if (!nomeDoBanco.endsWith('_test')) {
-      throw new Error(`Por segurança, os testes apagam o banco e só rodam num banco terminado em _test (recebido: ${nomeDoBanco}).`);
-    }
-    pool = criarPool(URL_DO_BANCO);
-    await pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
-    await migrar(pool);
-    const app = criarApp({ pool, hoje: () => HOJE });
-    await new Promise((pronto) => {
-      servidor = app.listen(0, '127.0.0.1', pronto);
-    });
-    base = `http://127.0.0.1:${servidor.address().port}/api`;
+    pool = await prepararBanco();
+    api = await subirApp(pool, { hoje: () => HOJE });
+    base = api.base;
+    sessao = await criarSessaoDeTeste(pool, { nome: 'Ana Prado', loja: 'Ateliê Serena' });
+    chamar = chamador(base, { cookie: sessao.cookie });
   });
 
   after(async () => {
-    if (servidor) await new Promise((fim) => servidor.close(fim));
+    if (api) await api.fechar();
     if (pool) await pool.end();
   });
 
-  async function chamar(metodo, caminho, corpo) {
-    const resposta = await fetch(base + caminho, {
-      method: metodo,
-      headers: corpo ? { 'content-type': 'application/json' } : {},
-      body: corpo ? JSON.stringify(corpo) : undefined
-    });
-    return { status: resposta.status, corpo: await resposta.json() };
-  }
+  test('sem sessão, ou com um cookie inventado, a API responde 401 e não mostra nada', async () => {
+    for (const quem of [chamador(base), chamador(base, { cookie: 'alug_sessao=inventado' })]) {
+      for (const caminho of ['/pecas', '/pecas/opcoes', '/clientes', '/alugueis', '/alugueis/novo']) {
+        const { status, corpo } = await quem('GET', caminho);
+        assert.deepEqual([status, corpo.erro.codigo], [401, 'sem_sessao'], caminho);
+      }
+    }
+  });
 
+  test('sessão expirada não vale mais', async () => {
+    const outra = await criarSessaoDeTeste(pool, { loja: 'Loja que expira' });
+    await pool.query("UPDATE sessoes SET expira_em = now() - interval '1 second' WHERE conta_id = $1", [outra.conta.id]);
+    const { status, corpo } = await chamador(base, { cookie: outra.cookie })('GET', '/pecas');
+    assert.deepEqual([status, corpo.erro.codigo], [401, 'sem_sessao']);
+  });
+
+  test('cada uso renova a sessão por mais 7 dias', async () => {
+    const outra = await criarSessaoDeTeste(pool, { loja: 'Loja renovada' });
+    await pool.query("UPDATE sessoes SET expira_em = now() + interval '1 day' WHERE conta_id = $1", [outra.conta.id]);
+    assert.equal((await chamador(base, { cookie: outra.cookie })('GET', '/pecas')).status, 200);
+    const { rows } = await pool.query("SELECT expira_em > now() + interval '6 days' AS renovada FROM sessoes WHERE conta_id = $1", [outra.conta.id]);
+    assert.equal(rows[0].renovada, true);
+  });
+
+  test('pedido que muda dados sem a Origin do sistema é recusado', async () => {
+    for (const origem of [null, 'https://outro-site.example']) {
+      const { status, corpo } = await chamador(base, { cookie: sessao.cookie, origem })('POST', '/clientes', { nome: 'Fulana', telefone: '11987654321' });
+      assert.deepEqual([status, corpo.erro.codigo], [403, 'origem_invalida'], `Origin ${origem}`);
+    }
+    assert.equal((await chamar('GET', '/clientes')).corpo.resumo.total, 0, 'nada foi gravado');
+  });
+
+  test('conta sem loja recebe 403 sem_loja nas telas da loja', async () => {
+    const semLoja = await criarSessaoDeTeste(pool, { loja: null });
+    const { status, corpo } = await chamador(base, { cookie: semLoja.cookie })('GET', '/pecas');
+    assert.deepEqual([status, corpo.erro.codigo], [403, 'sem_loja']);
+  });
   const alugar = (dataRetirada, dataDevolucao) => chamar('POST', '/alugueis', { pecaId, clienteId, dataRetirada, dataDevolucao });
 
   test('cadastra uma peça e ela entra no acervo como Disponível', async () => {
@@ -75,7 +96,7 @@ describe('API com banco de dados', { skip: URL_DO_BANCO ? false : MOTIVO_PARA_PU
     assert.equal(status, 201);
     assert.match(corpo.peca.capa, /^\/api\/pecas\/\d+\/fotos\/\d+$/);
 
-    const imagem = await fetch(new URL(corpo.peca.capa, base));
+    const imagem = await fetch(new URL(corpo.peca.capa, base), { headers: { cookie: sessao.cookie } });
     assert.equal(imagem.headers.get('content-type'), 'image/jpeg');
     assert.deepEqual(Buffer.from(await imagem.arrayBuffer()), jpeg);
   });
@@ -205,11 +226,11 @@ describe('API com banco de dados', { skip: URL_DO_BANCO ? false : MOTIVO_PARA_PU
   });
 
   test('mostra a devolução atrasada no acervo, na lista e no cliente, e registra a devolução', async () => {
-    const { rows: [atrasado] } = await pool.query(
+    const { rows: [atrasado] } = await comLoja(pool, sessao.loja.id, (db) => db.query(
       `INSERT INTO alugueis (peca_id, cliente_id, data_retirada, data_devolucao, valor_diaria_centavos, valor_total_centavos)
        VALUES ($1, $2, '2026-11-25', '2026-11-28', 18000, 72000) RETURNING id`,
       [pecaId, clienteId]
-    );
+    ));
 
     const acervo = await chamar('GET', '/pecas');
     assert.equal(acervo.corpo.pecas[0].situacao.texto, 'Devolução atrasada desde 28/11');

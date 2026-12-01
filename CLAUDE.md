@@ -1,6 +1,6 @@
 # A.lug
 
-Sistema de uma loja que aluga roupas: acervo de peças, clientes e aluguéis. Uma peça não pode ser alugada num período que já está alugado.
+Sistema para lojas que alugam roupas: acervo de peças, clientes e aluguéis. Cada loja entra com a conta Google e só vê os próprios dados. Uma peça não pode ser alugada num período que já está alugado.
 
 Responda sempre em português do Brasil.
 
@@ -8,8 +8,9 @@ Responda sempre em português do Brasil.
 
 - Backend em `backend/`: Node.js 22 (JavaScript, ES modules) e Express 5.
 - Banco: PostgreSQL 17 com SQL puro pela biblioteca `pg`, sem ORM. Migrações em `backend/db/migrations/`, numeradas (`002_...sql`) e nunca editadas depois de aplicadas.
+- Login com Google (OpenID Connect pelo `openid-client`, no backend) e sessão em `src/sessao.js`: cookie `alug_sessao` HttpOnly com um token aleatório; no banco (`sessoes`) só o hash dele, que expira após 7 dias sem uso. Pedidos que mudam dados precisam da `Origin` do sistema. Variáveis (`URL_PUBLICA`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `EMAIL_DA_PRIMEIRA_LOJA`) em `backend/.env.example`.
 - Frontend em `frontend/`: React 19 com React Router 8 e Vite 8, em JavaScript (JSX). Em desenvolvimento o Vite serve as telas e repassa `/api` para o backend; o build (`frontend/dist`, fora do git) é publicado pelo próprio backend, que devolve o `index.html` para as rotas das telas (`/`, `/alugueis`, `/clientes`...).
-  - Rotas em `src/main.jsx` e uma página por tela em `src/paginas/`. Componentes comuns em `src/componentes/` (`base.jsx`: ícones, campos, avisos, filtros e busca; `Layout.jsx`: menu lateral). `src/api.js` fala com a API; `src/ganchos.js` tem `useApi`, `useAdiado`, `useParametros` (filtros e escolhas ficam no endereço da página), `useBuscaNoEndereco` (campo de busca que acompanha o `?busca=`, inclusive quando o endereço muda pelo menu ou pelo botão voltar) e `useTema` (botão Modo escuro do menu). Estilos em `src/estilos/alug.css`, com os tokens do design system: o modo claro é o padrão (cores do canva) e o escuro vale com `data-tema="escuro"` no `<html>`. Esse atributo é aplicado por `public/tema.js` antes de a tela aparecer (escolha guardada em `localStorage['alug-tema']`, senão o modo do sistema); fica num arquivo à parte porque a CSP não aceita script dentro do HTML.
+  - Rotas em `src/main.jsx` e uma página por tela em `src/paginas/`. Componentes comuns em `src/componentes/` (`base.jsx`: ícones, campos, avisos, filtros e busca; `Layout.jsx`: menu lateral). `src/api.js` fala com a API (um 401 leva para `/entrar`; `sem_loja`, para `/nova-loja`); `src/ganchos.js` tem `useApi`, `useAdiado`, `useParametros` (filtros e escolhas ficam no endereço da página), `useBuscaNoEndereco` (campo de busca que acompanha o `?busca=`, inclusive quando o endereço muda pelo menu ou pelo botão voltar) e `useTema` (botão Modo escuro do menu). Estilos em `src/estilos/alug.css`, com os tokens do design system: o modo claro é o padrão (cores do canva) e o escuro vale com `data-tema="escuro"` no `<html>`. Esse atributo é aplicado por `public/tema.js` antes de a tela aparecer (escolha guardada em `localStorage['alug-tema']`, senão o modo do sistema); fica num arquivo à parte porque a CSP não aceita script dentro do HTML.
   - Os componentes só mostram o que a API devolve: nada de calcular valor, decidir situação ou liberar ação no React.
   - Quando uma tela precisa de algo derivado, a rota devolve pronto. Exemplo: `GET /api/alugueis/novo` traz o calendário com o estado de cada dia, o valor, o conflito, a dica e se o botão de confirmar fica liberado.
 - Fotos das peças ficam no banco (`pecas_fotos`, bytea): até 5 por peça, JPG ou PNG de até 5 MB, conferidos pelos bytes do arquivo em `regras/fotos.js`.
@@ -18,10 +19,11 @@ Responda sempre em português do Brasil.
 
 - As regras ficam em `backend/src/regras/`, em funções puras e testadas. As rotas em `backend/src/rotas/` só leem o pedido, chamam as regras, falam com o banco e respondem.
 - O frontend não calcula valores, não decide situação, não valida conflito de datas e não escolhe quais ações estão liberadas. Quando a tela precisa de um texto ou número derivado ("Devolve amanhã", "R$ 540,00", se o botão de devolução aparece), a API devolve pronto.
+- Cada loja só vê os próprios dados: `pecas`, `pecas_fotos`, `clientes` e `alugueis` têm `loja_id`, e toda consulta de uma rota roda em `comLoja(pool, lojaId, trabalho)` (`src/db.js`) e filtra pela loja da sessão (`req.sessao.loja.id`). O `loja_id` das linhas novas vem da loja da transação. O banco garante de novo com RLS (`FORCE`): sem a loja configurada, nada aparece. Id de outra loja responde 404. Os dados de antes das várias lojas ficam na loja 1 (Loja inicial).
 - Regras críticas também são garantidas no banco. Exemplo: a constraint `alugueis_sem_sobreposicao` impede dois aluguéis ativos da mesma peça com dias em comum.
 - Dinheiro em centavos (inteiro). Datas como texto `AAAA-MM-DD`. "Hoje" é calculado no fuso `America/Sao_Paulo` e pode ser fixado nos testes por `criarApp({ hoje })`.
 - O CPF nunca sai inteiro da API: só mascarado (`•••.444.777-••`).
-- Regra nova ou alterada entra com teste em `backend/test/regras.test.js` antes do código.
+- Regra nova ou alterada entra com teste em `backend/test/regras.test.js` antes do código. Rota nova entra com teste de isolamento com duas lojas em `backend/test/isolamento.test.js`; os testes com banco criam lojas e sessões por `backend/test/apoio.js`, sem passar pelo Google.
 
 ## Design
 
@@ -34,8 +36,8 @@ Dentro de `backend/`:
 
 - `npm install`
 - `npm test`: regras de negócio sempre; testes com banco só quando `TEST_DATABASE_URL` está no `.env`.
-- `npm run db:migrar` e `npm run db:semear` (dados de exemplo, só num banco vazio).
-- `npm run dev`: API em http://localhost:3000, junto com as telas do último build do frontend. Escuta só neste computador (`HOST=127.0.0.1`): o sistema ainda não tem login, então não abra para a rede.
+- `npm run db:migrar` e `npm run db:semear` (dados de exemplo na loja inicial, só se ela estiver vazia). Rodam com `DATABASE_URL_DAS_MIGRACOES` quando a API usa outro papel.
+- `npm run dev`: API em http://localhost:3000, junto com as telas do último build do frontend. Escuta só neste computador (`HOST=127.0.0.1`); aberta para a rede, exige HTTPS (`URL_PUBLICA` com https) e se recusa a subir sem ele. Também se recusa a subir com um papel de banco `SUPERUSER` ou `BYPASSRLS`, que ignoraria a separação entre lojas.
 
 Dentro de `frontend/`:
 

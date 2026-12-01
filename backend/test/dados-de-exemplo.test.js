@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { carregarExemplo, criarPool, migrar } from '../src/db.js';
+import { carregarExemplo, comLoja, criarPool, migrar } from '../src/db.js';
 import { hojeNaLoja } from '../src/util.js';
 
 const URL_DO_BANCO = process.env.TEST_DATABASE_URL;
@@ -29,9 +29,11 @@ describe('dados de exemplo', { skip: URL_DO_BANCO ? false : MOTIVO_PARA_PULAR },
         assert.equal(await carregarExemplo(pool), true);
         const depois = hojeNaLoja();
 
-        const { rows } = await pool.query(
+        // Os dados de exemplo entram na loja inicial (id 1).
+        const { rows } = await comLoja(pool, 1, (db) => db.query(
           `SELECT a.data_devolucao FROM alugueis a JOIN pecas p ON p.id = a.peca_id WHERE p.nome = 'Terno slim Ônix'`
-        );
+        ));
+        assert.equal(await carregarExemplo(pool), false, 'só carrega numa loja inicial sem peças');
         // antes/depois: se a meia-noite de São Paulo passar durante o teste, qualquer um dos dois vale.
         assert.ok([antes, depois].includes(rows[0].data_devolucao), `devolução em ${rows[0].data_devolucao}, hoje na loja é ${antes}`);
       } finally {

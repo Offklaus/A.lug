@@ -1,7 +1,7 @@
 // Rotas dos aluguéis: /api/alugueis
 import { Router } from 'express';
 
-import { transacao } from '../db.js';
+import { comLoja } from '../db.js';
 import {
   acoesPermitidas,
   avisoDeAtraso,
@@ -79,8 +79,9 @@ export function apresentarAluguel(linha, hoje) {
   };
 }
 
-// Junta todos os erros de campo do pedido antes de ir ao banco.
-async function validarPedido(executor, corpo, dia, { comCliente, travarPeca }) {
+// Junta todos os erros de campo do pedido antes de ir ao banco. A peça e o cliente precisam ser da
+// loja da sessão: de outra loja, é como se não existissem.
+async function validarPedido(executor, corpo, dia, { lojaId, comCliente, travarPeca }) {
   const campos = {};
   const pecaId = idPositivo(corpo.pecaId);
   if (!pecaId) campos.pecaId = 'Escolha a peça.';
@@ -97,12 +98,15 @@ async function validarPedido(executor, corpo, dia, { comCliente, travarPeca }) {
   if (Object.keys(campos).length > 0) throw new ErroDeValidacao(campos);
 
   // FOR UPDATE: dois pedidos para a mesma peça esperam um pelo outro.
-  const { rows: pecas } = await executor.query(`SELECT * FROM pecas WHERE id = $1${travarPeca ? ' FOR UPDATE' : ''}`, [pecaId]);
+  const { rows: pecas } = await executor.query(
+    `SELECT * FROM pecas WHERE id = $1 AND loja_id = $2${travarPeca ? ' FOR UPDATE' : ''}`,
+    [pecaId, lojaId]
+  );
   if (pecas.length === 0) throw new ErroDeValidacao({ pecaId: 'Essa peça não existe.' });
 
   let cliente = null;
   if (comCliente) {
-    const { rows } = await executor.query('SELECT id, nome FROM clientes WHERE id = $1', [clienteId]);
+    const { rows } = await executor.query('SELECT id, nome FROM clientes WHERE id = $1 AND loja_id = $2', [clienteId, lojaId]);
     if (rows.length === 0) throw new ErroDeValidacao({ clienteId: 'Esse cliente não existe.' });
     [cliente] = rows;
   }
@@ -117,18 +121,20 @@ async function alugueisAtivosDaPeca(executor, pecaId) {
   return rows.map(paraRegra);
 }
 
-async function buscarAluguel(pool, id, dia) {
-  const { rows } = await pool.query(`${SELECT_DE_ALUGUEIS} WHERE a.id = $1`, [id]);
+async function buscarAluguel(executor, id, dia) {
+  const { rows } = await executor.query(`${SELECT_DE_ALUGUEIS} WHERE a.id = $1`, [id]);
   return apresentarAluguel(rows[0], dia);
 }
 
 export function rotasDeAlugueis({ pool, hoje }) {
   const rotas = Router();
+  // Cada pedido roda na loja da sessão: o RLS do banco e o filtro por loja_id (princípio VI).
+  const naLoja = (req, trabalho) => comLoja(pool, req.sessao.loja.id, trabalho);
 
   // ?situacao=atrasado|em_andamento|agendado|devolvido|cancelado  ?busca=peça ou cliente
   rotas.get('/', async (req, res) => {
     const dia = hoje();
-    const { rows } = await pool.query(SELECT_DE_ALUGUEIS);
+    const { rows } = await naLoja(req, (db) => db.query(`${SELECT_DE_ALUGUEIS} WHERE a.loja_id = $1`, [req.sessao.loja.id]));
     const todos = rows.map((linha) => apresentarAluguel(linha, dia)).sort(compararAlugueis);
 
     const contagem = contagemDosAlugueis(todos.map((aluguel) => aluguel.situacao.codigo));
@@ -168,31 +174,35 @@ export function rotasDeAlugueis({ pool, hoje }) {
   // ?peca=id &cliente=id &retirada=AAAA-MM-DD &devolucao=AAAA-MM-DD &mes=AAAA-MM
   rotas.get('/novo', async (req, res) => {
     const dia = hoje();
+    const lojaId = req.sessao.loja.id;
     const parametro = (nome) => (typeof req.query[nome] === 'string' ? req.query[nome].trim() : '');
 
-    let peca = null;
-    let reservas = [];
-    if (parametro('peca')) {
-      const pecaId = idPositivo(parametro('peca'));
-      const { rows } = pecaId ? await pool.query(`${SELECT_DE_PECAS} WHERE p.id = $1`, [pecaId]) : { rows: [] };
-      if (rows.length === 0) throw new ErroDeValidacao({ peca: 'Essa peça não foi encontrada. Escolha outra.' });
-      peca = apresentarPeca(rows[0]);
-      const { rows: linhas } = await pool.query(
-        `SELECT a.data_retirada, a.data_devolucao, a.status, c.nome AS cliente_nome
-           FROM alugueis a JOIN clientes c ON c.id = a.cliente_id
-          WHERE a.peca_id = $1 AND a.status = 'ativo'`,
-        [pecaId]
-      );
-      reservas = linhas.map((l) => ({ dataRetirada: l.data_retirada, dataDevolucao: l.data_devolucao, status: l.status, cliente: l.cliente_nome }));
-    }
+    const { peca, reservas, cliente } = await naLoja(req, async (db) => {
+      let pecaEscolhida = null;
+      let reservasDaPeca = [];
+      if (parametro('peca')) {
+        const pecaId = idPositivo(parametro('peca'));
+        const { rows } = pecaId ? await db.query(`${SELECT_DE_PECAS} WHERE p.id = $1 AND p.loja_id = $2`, [pecaId, lojaId]) : { rows: [] };
+        if (rows.length === 0) throw new ErroDeValidacao({ peca: 'Essa peça não foi encontrada. Escolha outra.' });
+        pecaEscolhida = apresentarPeca(rows[0]);
+        const { rows: linhas } = await db.query(
+          `SELECT a.data_retirada, a.data_devolucao, a.status, c.nome AS cliente_nome
+             FROM alugueis a JOIN clientes c ON c.id = a.cliente_id
+            WHERE a.peca_id = $1 AND a.status = 'ativo'`,
+          [pecaId]
+        );
+        reservasDaPeca = linhas.map((l) => ({ dataRetirada: l.data_retirada, dataDevolucao: l.data_devolucao, status: l.status, cliente: l.cliente_nome }));
+      }
 
-    let cliente = null;
-    if (parametro('cliente')) {
-      const clienteId = idPositivo(parametro('cliente'));
-      const { rows } = clienteId ? await pool.query('SELECT id, nome FROM clientes WHERE id = $1', [clienteId]) : { rows: [] };
-      if (rows.length === 0) throw new ErroDeValidacao({ cliente: 'Esse cliente não foi encontrado. Escolha outro.' });
-      [cliente] = rows;
-    }
+      let clienteEscolhido = null;
+      if (parametro('cliente')) {
+        const clienteId = idPositivo(parametro('cliente'));
+        const { rows } = clienteId ? await db.query('SELECT id, nome FROM clientes WHERE id = $1 AND loja_id = $2', [clienteId, lojaId]) : { rows: [] };
+        if (rows.length === 0) throw new ErroDeValidacao({ cliente: 'Esse cliente não foi encontrado. Escolha outro.' });
+        [clienteEscolhido] = rows;
+      }
+      return { peca: pecaEscolhida, reservas: reservasDaPeca, cliente: clienteEscolhido };
+    });
 
     const retirada = parametro('retirada') || null;
     const selecao = { retirada, devolucao: retirada ? parametro('devolucao') || null : null };
@@ -211,8 +221,10 @@ export function rotasDeAlugueis({ pool, hoje }) {
   // Mostra valor e conflitos antes de confirmar, sem gravar nada.
   rotas.post('/simulacao', async (req, res) => {
     const dia = hoje();
-    const { peca, periodo } = await validarPedido(pool, req.body ?? {}, dia, { comCliente: false, travarPeca: false });
-    const conflitos = encontrarConflitos(periodo, await alugueisAtivosDaPeca(pool, peca.id), dia);
+    const { peca, periodo, conflitos } = await naLoja(req, async (db) => {
+      const pedido = await validarPedido(db, req.body ?? {}, dia, { lojaId: req.sessao.loja.id, comCliente: false, travarPeca: false });
+      return { ...pedido, conflitos: encontrarConflitos(pedido.periodo, await alugueisAtivosDaPeca(db, pedido.peca.id), dia) };
+    });
     const valorTotalCentavos = calcularValorTotal(peca.valor_diaria_centavos, periodo.dias);
 
     res.json({
@@ -230,10 +242,11 @@ export function rotasDeAlugueis({ pool, hoje }) {
     });
   });
 
+  // O loja_id vem da loja da transação; as chaves compostas garantem peça e cliente da mesma loja.
   rotas.post('/', async (req, res) => {
     const dia = hoje();
-    const criado = await transacao(pool, async (conexao) => {
-      const { peca, cliente, periodo } = await validarPedido(conexao, req.body ?? {}, dia, { comCliente: true, travarPeca: true });
+    const criado = await naLoja(req, async (conexao) => {
+      const { peca, cliente, periodo } = await validarPedido(conexao, req.body ?? {}, dia, { lojaId: req.sessao.loja.id, comCliente: true, travarPeca: true });
       garantirSemConflito(periodo, await alugueisAtivosDaPeca(conexao, peca.id), dia);
 
       const valorTotal = calcularValorTotal(peca.valor_diaria_centavos, periodo.dias);
@@ -244,7 +257,7 @@ export function rotasDeAlugueis({ pool, hoje }) {
            RETURNING id`,
           [peca.id, cliente.id, periodo.dataRetirada, periodo.dataDevolucao, peca.valor_diaria_centavos, valorTotal, peca.caucao_centavos]
         );
-        return { id: rows[0].id, cliente, periodo };
+        return { cliente, periodo, aluguel: await buscarAluguel(conexao, rows[0].id, dia) };
       } catch (erro) {
         // Última barreira: a constraint alugueis_sem_sobreposicao do banco.
         if (erro.code === '23P01') throw new Conflito('periodo_indisponivel', 'Essa peça acabou de ser alugada nesse período. Escolha outras datas.');
@@ -254,33 +267,34 @@ export function rotasDeAlugueis({ pool, hoje }) {
 
     res.status(201).json({
       mensagem: `Aluguel confirmado para ${criado.cliente.nome}, de ${dataCurta(criado.periodo.dataRetirada)} a ${dataCurta(criado.periodo.dataDevolucao)}.`,
-      aluguel: await buscarAluguel(pool, criado.id, dia)
+      aluguel: criado.aluguel
     });
   });
 
-  rotas.post('/:id/devolucao', async (req, res) => {
+  // Trava o aluguel da loja (FOR UPDATE), confere a regra e grava; de outra loja, não existe.
+  async function mudarAluguel(req, garantir, atualizar) {
     const dia = hoje();
     const id = idDaRota(req.params.id, 'Aluguel não encontrado.');
-    await transacao(pool, async (conexao) => {
-      const { rows } = await conexao.query('SELECT * FROM alugueis WHERE id = $1 FOR UPDATE', [id]);
+    return naLoja(req, async (conexao) => {
+      const { rows } = await conexao.query('SELECT * FROM alugueis WHERE id = $1 AND loja_id = $2 FOR UPDATE', [id, req.sessao.loja.id]);
       if (rows.length === 0) throw new NaoEncontrado('Aluguel não encontrado.');
-      garantirQuePodeDevolver(paraRegra(rows[0]), dia);
-      await conexao.query("UPDATE alugueis SET status = 'devolvido', devolvido_em = $2 WHERE id = $1", [id, dia]);
+      garantir(paraRegra(rows[0]), dia);
+      await atualizar(conexao, id, dia);
+      return buscarAluguel(conexao, id, dia);
     });
-    const aluguel = await buscarAluguel(pool, id, dia);
+  }
+
+  rotas.post('/:id/devolucao', async (req, res) => {
+    const aluguel = await mudarAluguel(req, garantirQuePodeDevolver, (conexao, id, dia) => (
+      conexao.query("UPDATE alugueis SET status = 'devolvido', devolvido_em = $2 WHERE id = $1", [id, dia])
+    ));
     res.json({ mensagem: `Devolução registrada: ${aluguel.peca.nome}, com ${aluguel.cliente.nome}, voltou para o acervo.`, aluguel });
   });
 
   rotas.post('/:id/cancelamento', async (req, res) => {
-    const dia = hoje();
-    const id = idDaRota(req.params.id, 'Aluguel não encontrado.');
-    await transacao(pool, async (conexao) => {
-      const { rows } = await conexao.query('SELECT * FROM alugueis WHERE id = $1 FOR UPDATE', [id]);
-      if (rows.length === 0) throw new NaoEncontrado('Aluguel não encontrado.');
-      garantirQuePodeCancelar(paraRegra(rows[0]), dia);
-      await conexao.query("UPDATE alugueis SET status = 'cancelado' WHERE id = $1", [id]);
-    });
-    const aluguel = await buscarAluguel(pool, id, dia);
+    const aluguel = await mudarAluguel(req, garantirQuePodeCancelar, (conexao, id) => (
+      conexao.query("UPDATE alugueis SET status = 'cancelado' WHERE id = $1", [id])
+    ));
     res.json({ mensagem: `Aluguel cancelado. Os dias ${aluguel.periodo} ficaram livres para outros clientes.`, aluguel });
   });
 
