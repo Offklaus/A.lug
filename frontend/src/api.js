@@ -40,6 +40,16 @@ export async function api(caminho, { metodo = 'GET', corpo, sinal } = {}) {
   return dados;
 }
 
+// Conteúdo de um arquivo escolhido (foto ou logo) em base64, como a API recebe. Tipo e tamanho quem confere é ela.
+export function arquivoEmBase64(arquivo) {
+  return new Promise((pronto, falha) => {
+    const leitor = new FileReader();
+    leitor.onload = () => pronto(String(leitor.result).split(',')[1] ?? '');
+    leitor.onerror = () => falha(leitor.error);
+    leitor.readAsDataURL(arquivo);
+  });
+}
+
 // comParametros('/pecas', { situacao: 'alugada', busca: '' }) -> '/pecas?situacao=alugada'
 export function comParametros(caminho, parametros) {
   const busca = new URLSearchParams();

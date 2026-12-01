@@ -128,7 +128,7 @@ export function rotasDePecas({ pool, hoje }) {
           [rows[0].id, indice + 1, foto.tipo, foto.conteudo, foto.tamanhoBytes]
         );
       }
-      const { rows: [linha] } = await conexao.query(`${SELECT_DE_PECAS} WHERE p.id = $1`, [rows[0].id]);
+      const { rows: [linha] } = await conexao.query(`${SELECT_DE_PECAS} WHERE p.id = $1 AND p.loja_id = $2`, [rows[0].id, req.sessao.loja.id]);
       return linha;
     });
 
@@ -141,17 +141,18 @@ export function rotasDePecas({ pool, hoje }) {
   // Peça com as fotos e as reservas ativas.
   rotas.get('/:id', async (req, res) => {
     const id = idDaRota(req.params.id, 'Peça não encontrada.');
+    const lojaId = req.sessao.loja.id;
     const { peca, fotos, reservas } = await naLoja(req, async (db) => {
-      const { rows } = await db.query(`${SELECT_DE_PECAS} WHERE p.id = $1 AND p.loja_id = $2`, [id, req.sessao.loja.id]);
+      const { rows } = await db.query(`${SELECT_DE_PECAS} WHERE p.id = $1 AND p.loja_id = $2`, [id, lojaId]);
       if (rows.length === 0) throw new NaoEncontrado('Peça não encontrada.');
       const [{ rows: dasFotos }, { rows: dasReservas }] = await Promise.all([
-        db.query('SELECT id FROM pecas_fotos WHERE peca_id = $1 ORDER BY ordem', [id]),
+        db.query('SELECT id FROM pecas_fotos WHERE peca_id = $1 AND loja_id = $2 ORDER BY ordem', [id, lojaId]),
         db.query(
           `SELECT a.id, a.data_retirada, a.data_devolucao, a.status, c.nome AS cliente_nome
              FROM alugueis a JOIN clientes c ON c.id = a.cliente_id
-            WHERE a.peca_id = $1 AND a.status = 'ativo'
+            WHERE a.peca_id = $1 AND a.loja_id = $2 AND a.status = 'ativo'
             ORDER BY a.data_retirada`,
-          [id]
+          [id, lojaId]
         )
       ]);
       return { peca: rows[0], fotos: dasFotos, reservas: dasReservas };

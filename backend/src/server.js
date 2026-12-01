@@ -1,5 +1,6 @@
 // Sobe a API do A.lug.
 import { criarApp } from './app.js';
+import { provedorGoogle } from './auth/google.js';
 import { conferirPapelDaApi, criarPool } from './db.js';
 
 function parar(mensagem) {
@@ -31,7 +32,15 @@ try {
   parar(erro.message);
 }
 
-criarApp({ pool, urlPublica, origensPermitidas }).listen(porta, host, () => {
+// Login com Google: as credenciais de um cliente OAuth do tipo "Aplicativo da Web". Sem elas, a API
+// sobe, mas ninguém consegue entrar.
+const { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET } = process.env;
+const login = GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET
+  ? provedorGoogle({ clientId: GOOGLE_CLIENT_ID, clientSecret: GOOGLE_CLIENT_SECRET, urlDeRetorno: new URL('/api/auth/google/retorno', urlPublica).href })
+  : null;
+if (!login) console.warn('Login com Google desligado: defina GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET no backend/.env (veja backend/.env.example).');
+
+criarApp({ pool, urlPublica, origensPermitidas, login, emailDaPrimeiraLoja: process.env.EMAIL_DA_PRIMEIRA_LOJA }).listen(porta, host, () => {
   const endereco = soEsteComputador ? 'localhost' : host;
   console.log(`A.lug rodando em http://${endereco}:${porta}`);
 });

@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 
 import { comLoja } from '../src/db.js';
-import { MOTIVO_PARA_PULAR, URL_DO_BANCO, criarConta, criarLoja, prepararBanco } from './apoio.js';
+import { MOTIVO_PARA_PULAR, URL_DO_BANCO, chamador, criarConta, criarLoja, criarSessaoDeTeste, prepararBanco, subirApp } from './apoio.js';
 
 const PULAR = URL_DO_BANCO ? false : MOTIVO_PARA_PULAR;
 const TABELAS = ['pecas', 'pecas_fotos', 'clientes', 'alugueis'];
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
 const CPF = '11144477735';
+const HOJE = '2026-12-01';
 
 // Uma peça com foto, um cliente e um aluguel, todos na loja configurada pela transação.
 function povoar(pool, lojaId, nome) {
@@ -123,5 +124,108 @@ describe('isolamento entre lojas no banco (RLS)', { skip: PULAR }, () => {
       [CPF]
     ));
     assert.equal(await codigoDoErro(repetido), '23505');
+  });
+});
+
+// A mesma separação vista de fora: duas lojas usando a API ao mesmo tempo.
+describe('isolamento entre lojas pela API', { skip: PULAR }, () => {
+  let pool;
+  let api;
+  let lojaA;
+  let lojaB;
+  let daLojaA;
+
+  before(async () => {
+    pool = await prepararBanco();
+    api = await subirApp(pool, { hoje: () => HOJE });
+    const sessaoA = await criarSessaoDeTeste(pool, { nome: 'Ana Prado', loja: 'Loja A' });
+    const sessaoB = await criarSessaoDeTeste(pool, { nome: 'Bruno Lima', loja: 'Loja B' });
+    lojaA = chamador(api.base, { cookie: sessaoA.cookie });
+    lojaB = chamador(api.base, { cookie: sessaoB.cookie });
+
+    // Loja A: uma peça com foto, uma cliente, um aluguel agendado e um atrasado.
+    const { corpo: { peca } } = await lojaA('POST', '/pecas', {
+      nome: 'Vestido Aurora', categoria: 'Vestido', tamanho: 'P', valorDiaria: '150', fotos: [{ conteudo: JPEG.toString('base64') }]
+    });
+    const { corpo: { cliente } } = await lojaA('POST', '/clientes', { nome: 'Marina Albuquerque', telefone: '(11) 98765-4321', cpf: '111.444.777-35' });
+    const { corpo: { aluguel } } = await lojaA('POST', '/alugueis', { pecaId: peca.id, clienteId: cliente.id, dataRetirada: '2026-12-12', dataDevolucao: '2026-12-15' });
+    await comLoja(pool, sessaoA.loja.id, (db) => db.query(
+      `INSERT INTO alugueis (peca_id, cliente_id, data_retirada, data_devolucao, valor_diaria_centavos, valor_total_centavos)
+       VALUES ($1, $2, '2026-11-20', '2026-11-25', 15000, 90000)`,
+      [peca.id, cliente.id]
+    ));
+    daLojaA = { pecaId: peca.id, fotoId: peca.capa.split('/').at(-1), clienteId: cliente.id, aluguelId: aluguel.id };
+
+    // Loja B: uma peça e uma cliente com o mesmo CPF da cliente da loja A.
+    await lojaB('POST', '/pecas', { nome: 'Terno Ônix', categoria: 'Terno', tamanho: 'G', valorDiaria: '220' });
+    const mesmoCpf = await lojaB('POST', '/clientes', { nome: 'Joana Prado', telefone: '(21) 97654-1290', cpf: '111.444.777-35' });
+    assert.equal(mesmoCpf.status, 201, 'o mesmo CPF pode estar nas duas lojas');
+  });
+
+  after(async () => {
+    if (api) await api.fechar();
+    if (pool) await pool.end();
+  });
+
+  test('listas, contagens e o aviso de atrasos mostram só a própria loja', async () => {
+    const acervo = (await lojaB('GET', '/pecas')).corpo;
+    assert.deepEqual([acervo.resumo.total, acervo.pecas.map((p) => p.nome)], [1, ['Terno Ônix']]);
+
+    const clientes = (await lojaB('GET', '/clientes')).corpo;
+    assert.deepEqual([clientes.resumo.total, clientes.clientes.map((c) => c.nome)], [1, ['Joana Prado']]);
+
+    const alugueisB = (await lojaB('GET', '/alugueis')).corpo;
+    assert.deepEqual([alugueisB.resumo.total, alugueisB.resumo.atrasado, alugueisB.atrasados], [0, 0, []]);
+
+    const alugueisA = (await lojaA('GET', '/alugueis')).corpo;
+    assert.deepEqual([alugueisA.resumo.total, alugueisA.resumo.atrasado, alugueisA.atrasados.length], [2, 1, 1]);
+  });
+
+  test('buscas por nome, telefone ou CPF não encontram nada da outra loja', async () => {
+    assert.equal((await lojaB('GET', '/pecas?busca=aurora')).corpo.pecas.length, 0);
+    assert.equal((await lojaB('GET', '/alugueis?busca=Marina')).corpo.alugueis.length, 0);
+    assert.equal((await lojaB('GET', '/clientes?busca=Marina')).corpo.clientes.length, 0);
+    assert.equal((await lojaB('GET', '/clientes?busca=98765-4321')).corpo.clientes.length, 0);
+    // O CPF completo encontra só a cliente da própria loja.
+    assert.deepEqual((await lojaB('GET', '/clientes?busca=111.444.777-35')).corpo.clientes.map((c) => c.nome), ['Joana Prado']);
+  });
+
+  test('ids da outra loja respondem 404, igual a um id que não existe', async () => {
+    const pares = [
+      ['GET', `/pecas/${daLojaA.pecaId}`, '/pecas/999999'],
+      ['GET', `/pecas/${daLojaA.pecaId}/fotos/${daLojaA.fotoId}`, '/pecas/999999/fotos/999999'],
+      ['GET', `/clientes/${daLojaA.clienteId}`, '/clientes/999999'],
+      ['POST', `/alugueis/${daLojaA.aluguelId}/devolucao`, '/alugueis/999999/devolucao'],
+      ['POST', `/alugueis/${daLojaA.aluguelId}/cancelamento`, '/alugueis/999999/cancelamento']
+    ];
+    for (const [metodo, daOutraLoja, inexistente] of pares) {
+      const outra = await lojaB(metodo, daOutraLoja);
+      const nenhuma = await lojaB(metodo, inexistente);
+      assert.equal(outra.status, 404, `${metodo} ${daOutraLoja}`);
+      assert.deepEqual(outra.corpo, nenhuma.corpo, `${metodo} ${daOutraLoja} responde igual a um id que não existe`);
+    }
+    // E a loja A continua com o aluguel intacto.
+    const { corpo } = await lojaA('GET', '/alugueis?situacao=agendado');
+    assert.deepEqual(corpo.alugueis.map((a) => a.id), [daLojaA.aluguelId]);
+  });
+
+  test('novo aluguel e simulação não aceitam peça nem cliente da outra loja', async () => {
+    const pecaDeOutra = await lojaB('GET', `/alugueis/novo?peca=${daLojaA.pecaId}`);
+    assert.deepEqual([pecaDeOutra.status, Object.keys(pecaDeOutra.corpo.erro.campos)], [422, ['peca']]);
+    const clienteDeOutra = await lojaB('GET', `/alugueis/novo?cliente=${daLojaA.clienteId}`);
+    assert.deepEqual([clienteDeOutra.status, Object.keys(clienteDeOutra.corpo.erro.campos)], [422, ['cliente']]);
+
+    const simulacao = await lojaB('POST', '/alugueis/simulacao', { pecaId: daLojaA.pecaId, dataRetirada: '2026-12-20', dataDevolucao: '2026-12-21' });
+    assert.deepEqual([simulacao.status, simulacao.corpo.erro.campos], [422, { pecaId: 'Essa peça não existe.' }]);
+
+    const pecaDaB = (await lojaB('GET', '/pecas')).corpo.pecas[0].id;
+    const comClienteDeOutra = await lojaB('POST', '/alugueis', { pecaId: pecaDaB, clienteId: daLojaA.clienteId, dataRetirada: '2026-12-20', dataDevolucao: '2026-12-21' });
+    assert.deepEqual([comClienteDeOutra.status, comClienteDeOutra.corpo.erro.campos], [422, { clienteId: 'Esse cliente não existe.' }]);
+    assert.equal((await lojaB('GET', '/alugueis')).corpo.resumo.total, 0, 'nada foi gravado');
+  });
+
+  test('o CPF não repete dentro da mesma loja', async () => {
+    const repetido = await lojaB('POST', '/clientes', { nome: 'Outra Joana', telefone: '(21) 91234-5678', cpf: '111.444.777-35' });
+    assert.deepEqual([repetido.status, repetido.corpo.erro.codigo], [409, 'cpf_ja_cadastrado']);
   });
 });

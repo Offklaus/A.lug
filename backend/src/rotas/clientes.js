@@ -125,11 +125,12 @@ export function rotasDeClientes({ pool, hoje }) {
     const dia = hoje();
     const id = idDaRota(req.params.id, 'Cliente não encontrado.');
     const { cliente, alugueis } = await naLoja(req, async (db) => {
-      const { rows } = await db.query('SELECT * FROM clientes WHERE id = $1 AND loja_id = $2', [id, req.sessao.loja.id]);
+      const lojaId = req.sessao.loja.id;
+      const { rows } = await db.query('SELECT * FROM clientes WHERE id = $1 AND loja_id = $2', [id, lojaId]);
       if (rows.length === 0) throw new NaoEncontrado('Cliente não encontrado.');
       const { rows: doCliente } = await db.query(
-        `${SELECT_DE_ALUGUEIS} WHERE a.cliente_id = $1 AND a.status <> 'cancelado' ORDER BY a.data_retirada DESC`,
-        [id]
+        `${SELECT_DE_ALUGUEIS} WHERE a.cliente_id = $1 AND a.loja_id = $2 AND a.status <> 'cancelado' ORDER BY a.data_retirada DESC`,
+        [id, lojaId]
       );
       return { cliente: rows[0], alugueis: doCliente };
     });

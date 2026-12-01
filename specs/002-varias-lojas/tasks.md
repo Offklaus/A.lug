@@ -62,19 +62,19 @@ Aplicação web: `backend/src/`, `backend/test/`, `backend/db/migrations/` e `fr
 
 ### Tests for User Story 1 ⚠️
 
-- [ ] T016 [P] [US1] Testes de `validarLoja` em backend/test/regras.test.js (data-model.md lojas.nome, lojas.whatsapp, lojas.email, lojas.cep, lojas.rua, lojas.numero, lojas.bairro, lojas.cidade, lojas.uf, lojas.documento, lojas.logo_tipo): obrigatórios, CNPJ e CPF pelos dígitos verificadores, UF entre as 27
-- [ ] T017 [P] [US1] Testes de API em backend/test/api.test.js: sem sessão, 401; `GET /api/sessao` com conta sem loja devolve `loja: null`; `POST /api/lojas` 201, 409 `conta_ja_tem_loja` e 422; conta com o e-mail de `EMAIL_DA_PRIMEIRA_LOJA` vira dona da loja 1
+- [X] T016 [P] [US1] Testes de `validarLoja` em backend/test/regras.test.js (data-model.md lojas.nome, lojas.whatsapp, lojas.email, lojas.cep, lojas.rua, lojas.numero, lojas.bairro, lojas.cidade, lojas.uf, lojas.documento, lojas.logo_tipo): obrigatórios, CNPJ e CPF pelos dígitos verificadores, UF entre as 27
+- [X] T017 [P] [US1] Testes de API em backend/test/login.test.js (com um Google falso): sem sessão, 401; `GET /api/sessao` com conta sem loja devolve `loja: null`; `POST /api/lojas` 201, 409 `conta_ja_tem_loja` e 422; conta com o e-mail de `EMAIL_DA_PRIMEIRA_LOJA` vira dona da loja 1
 
 ### Implementation for User Story 1
 
-- [ ] T018 [US1] Implementar `validarLoja` em backend/src/regras/lojas.js (data-model.md lojas.nome, lojas.whatsapp, lojas.email, lojas.cep, lojas.rua, lojas.numero, lojas.bairro, lojas.cidade, lojas.uf, lojas.documento, lojas.logo_tipo)
-- [ ] T019 [US1] Implementar backend/src/auth/google.js: início (state, nonce e PKCE num cookie curto) e retorno (troca do código, validação do ID token, `email_verified`), criação ou atualização da conta (data-model.md contas.google_sub), regra da primeira loja e criação da sessão
-- [ ] T020 [US1] Criar backend/src/rotas/auth.js: `GET /api/auth/google`, `GET /api/auth/google/retorno`, `POST /api/sessao/sair` e `GET /api/sessao` (contracts/api.md)
-- [ ] T021 [US1] Criar `POST /api/lojas` em backend/src/rotas/lojas.js, com a logo conferida pelos bytes
-- [ ] T022 [P] [US1] Criar frontend/src/sessao.js: contexto da sessão (`GET /api/sessao`) e guarda das rotas
-- [ ] T023 [P] [US1] Criar frontend/src/paginas/Entrar.jsx conforme a tela Entrar do canva, com o erro de `?erro=1`
-- [ ] T024 [P] [US1] Criar frontend/src/paginas/NovaLoja.jsx conforme a tela Cadastrar a loja do canva, com os erros de campo da API
-- [ ] T025 [US1] Ligar `/entrar` e `/nova-loja` e proteger as telas internas em frontend/src/main.jsx; mostrar a loja e a conta com Sair em frontend/src/componentes/Layout.jsx
+- [X] T018 [US1] Implementar `validarLoja` em backend/src/regras/lojas.js (data-model.md lojas.nome, lojas.whatsapp, lojas.email, lojas.cep, lojas.rua, lojas.numero, lojas.bairro, lojas.cidade, lojas.uf, lojas.documento, lojas.logo_tipo)
+- [X] T019 [US1] Implementar backend/src/auth/google.js: início (state, nonce e PKCE num cookie curto) e retorno (troca do código, validação do ID token, `email_verified`), criação ou atualização da conta (data-model.md contas.google_sub), regra da primeira loja e criação da sessão
+- [X] T020 [US1] Criar backend/src/rotas/auth.js: `GET /api/auth/google`, `GET /api/auth/google/retorno`, `POST /api/sessao/sair` e `GET /api/sessao` (contracts/api.md)
+- [X] T021 [US1] Criar `POST /api/lojas` em backend/src/rotas/lojas.js, com a logo conferida pelos bytes
+- [X] T022 [P] [US1] Criar frontend/src/sessao.jsx: contexto da sessão (`GET /api/sessao`) e guarda das rotas
+- [X] T023 [P] [US1] Criar frontend/src/paginas/Entrar.jsx conforme a tela Entrar do canva, com o erro de `?erro=1`
+- [X] T024 [P] [US1] Criar frontend/src/paginas/NovaLoja.jsx conforme a tela Cadastrar a loja do canva, com os erros de campo da API
+- [X] T025 [US1] Ligar `/entrar` e `/nova-loja` e proteger as telas internas em frontend/src/main.jsx; mostrar a loja e a conta com Sair em frontend/src/componentes/Layout.jsx
 
 **Checkpoint**: US1 funciona e pode ser demonstrada sozinha.
 
@@ -88,12 +88,12 @@ Aplicação web: `backend/src/`, `backend/test/`, `backend/db/migrations/` e `fr
 
 ### Tests for User Story 2 ⚠️
 
-- [ ] T026 [US2] Testes de API com duas lojas em backend/test/isolamento.test.js: listas, buscas (nome, telefone, CPF), contagens, calendário e aviso de atrasos só da própria loja; `GET`, `PUT` e `DELETE` de ids de A em B dão 404; foto de A em B dá 404; mesmo CPF em A e B permitido; aluguel com cliente de outra loja recusado
+- [X] T026 [US2] Testes de API com duas lojas em backend/test/isolamento.test.js: listas, buscas (nome, telefone, CPF), contagens, calendário e aviso de atrasos só da própria loja; ids de A em B dão 404 (os casos de `PUT` e `DELETE` entram com essas rotas, em T030 e T037); foto de A em B dá 404; mesmo CPF em A e B permitido; aluguel com cliente de outra loja recusado
 
 ### Implementation for User Story 2
 
-- [ ] T027 [US2] Revisar as consultas que faltam (fotos, detalhe e busca de clientes, novo aluguel, simulação, devolução e cancelamento) para o filtro de loja e o 404 uniforme em backend/src/rotas/pecas.js, backend/src/rotas/clientes.js e backend/src/rotas/alugueis.js
-- [ ] T028 [US2] Tratar como erro de negócio a violação das FKs compostas e do CPF por loja em backend/src/rotas/alugueis.js e backend/src/rotas/clientes.js
+- [X] T027 [US2] Revisar as consultas que faltam (fotos, detalhe e busca de clientes, novo aluguel, simulação, devolução e cancelamento) para o filtro de loja e o 404 uniforme em backend/src/rotas/pecas.js, backend/src/rotas/clientes.js e backend/src/rotas/alugueis.js
+- [X] T028 [US2] Tratar como erro de negócio a violação das FKs compostas e do CPF por loja em backend/src/rotas/alugueis.js e backend/src/rotas/clientes.js (CPF repetido na loja já dá 409; peça ou cliente de outra loja é barrado antes do banco com 422, e as FKs compostas ficam como última barreira, testada no RLS)
 
 **Checkpoint**: US1 e US2 juntas: várias lojas usam o sistema com segurança.
 
@@ -108,7 +108,7 @@ Aplicação web: `backend/src/`, `backend/test/`, `backend/db/migrations/` e `fr
 ### Tests for User Story 3 ⚠️
 
 - [ ] T029 [P] [US3] Testes de `planejarFotos` e da nova `acoesDaPeca` em backend/test/regras.test.js (data-model.md pecas_fotos.loja_id; até 5 fotos, só ids da própria peça, ordem e capa)
-- [ ] T030 [P] [US3] Testes de API em backend/test/api.test.js: `GET /api/pecas/:id` com o detalhe completo; `PUT /api/pecas/:id` com campos e fotos; diária nova não muda aluguel já registrado; 422
+- [ ] T030 [P] [US3] Testes de API em backend/test/api.test.js (e o `PUT` de id de outra loja dando 404 em backend/test/isolamento.test.js): `GET /api/pecas/:id` com o detalhe completo; `PUT /api/pecas/:id` com campos e fotos; diária nova não muda aluguel já registrado; 422
 
 ### Implementation for User Story 3
 
@@ -131,7 +131,7 @@ Aplicação web: `backend/src/`, `backend/test/`, `backend/db/migrations/` e `fr
 ### Tests for User Story 4 ⚠️
 
 - [ ] T036 [P] [US4] Testes de `podeExcluirPeca` em backend/test/regras.test.js: em andamento, atrasado e agendado bloqueiam; devolvido e cancelado não
-- [ ] T037 [P] [US4] Testes de API em backend/test/api.test.js: `DELETE` 200 e a peça some de acervo, busca e escolha de peça; 409 `peca_com_alugueis` com a lista; histórico do cliente mantém a peça; detalhe da excluída dá 404
+- [ ] T037 [P] [US4] Testes de API em backend/test/api.test.js (e o `DELETE` de id de outra loja dando 404 em backend/test/isolamento.test.js): `DELETE` 200 e a peça some de acervo, busca e escolha de peça; 409 `peca_com_alugueis` com a lista; histórico do cliente mantém a peça; detalhe da excluída dá 404
 
 ### Implementation for User Story 4
 

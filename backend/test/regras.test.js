@@ -68,7 +68,7 @@ import {
   validarPeriodo
 } from '../src/regras/alugueis.js';
 import { mesDoCalendario, montarCalendario, proximaSelecao } from '../src/regras/calendario.js';
-import { destinoDepoisDoLogin } from '../src/regras/lojas.js';
+import { assumeLojaInicial, cnpjValido, destinoDepoisDoLogin, validarLoja } from '../src/regras/lojas.js';
 import { DIAS_SEM_USO_PARA_EXPIRAR, novaExpiracao, sessaoExpirada } from '../src/regras/sessao.js';
 
 function camposDoErro(fn) {
@@ -660,5 +660,100 @@ describe('destino depois do login', () => {
 
   test('sem conta (o login falhou) volta para Entrar com o aviso de erro', () => {
     assert.equal(destinoDepoisDoLogin({ conta: null, loja: null }), '/entrar?erro=1');
+  });
+});
+
+describe('cadastro da loja', () => {
+  const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(10)]).toString('base64');
+  const valida = {
+    nome: '  Ateliê Malva ',
+    razaoSocial: 'Ateliê Malva Aluguel de Roupas Ltda.',
+    documento: '11.222.333/0001-81',
+    whatsapp: '(11) 98765-4321',
+    email: ' Contato@AtelieMalva.com.br ',
+    instagram: '@ateliemalva',
+    cep: '01310-100',
+    rua: 'Avenida Paulista',
+    numero: '1000',
+    complemento: 'Sala 3',
+    bairro: 'Bela Vista',
+    cidade: 'São Paulo',
+    uf: 'sp'
+  };
+
+  test('guarda só os dígitos do documento, do WhatsApp e do CEP, a UF maiúscula e o Instagram sem @', () => {
+    assert.deepEqual(validarLoja(valida), {
+      nome: 'Ateliê Malva',
+      razaoSocial: 'Ateliê Malva Aluguel de Roupas Ltda.',
+      documento: '11222333000181',
+      whatsapp: '11987654321',
+      email: 'contato@ateliemalva.com.br',
+      instagram: 'ateliemalva',
+      cep: '01310100',
+      rua: 'Avenida Paulista',
+      numero: '1000',
+      complemento: 'Sala 3',
+      bairro: 'Bela Vista',
+      cidade: 'São Paulo',
+      uf: 'SP',
+      logo: null
+    });
+  });
+
+  test('aponta cada campo obrigatório que falta', () => {
+    const campos = camposDoErro(() => validarLoja({}));
+    assert.deepEqual(Object.keys(campos).sort(), ['bairro', 'cep', 'cidade', 'email', 'nome', 'numero', 'rua', 'uf', 'whatsapp']);
+    assert.equal(campos.nome, 'Informe o nome da loja.');
+    assert.equal(campos.whatsapp, 'Informe o WhatsApp com DDD, por exemplo (11) 98765-4321.');
+  });
+
+  test('razão social, documento, Instagram e complemento são opcionais', () => {
+    const loja = validarLoja({ ...valida, razaoSocial: ' ', documento: '', instagram: '', complemento: undefined });
+    assert.deepEqual([loja.razaoSocial, loja.documento, loja.instagram, loja.complemento], [null, null, null, null]);
+  });
+
+  test('o documento pode ser CNPJ ou CPF, mas precisa passar nos dígitos verificadores', () => {
+    assert.equal(cnpjValido('11.222.333/0001-81'), true);
+    assert.equal(cnpjValido('11.222.333/0001-82'), false);
+    assert.equal(validarLoja({ ...valida, documento: '111.444.777-35' }).documento, '11144477735');
+    for (const documento of ['11.222.333/0001-82', '111.444.777-36', '00.000.000/0000-00', '123']) {
+      assert.equal(camposDoErro(() => validarLoja({ ...valida, documento })).documento, 'Esse CNPJ ou CPF não é válido. Confira os números.', documento);
+    }
+  });
+
+  test('confere UF, CEP, WhatsApp, e-mail, Instagram e tamanho do nome', () => {
+    assert.equal(validarLoja({ ...valida, uf: ' df ' }).uf, 'DF');
+    const campos = camposDoErro(() => validarLoja({
+      ...valida, uf: 'XX', cep: '0131', whatsapp: '98765-4321', email: 'contato@', instagram: 'atelie malva!', nome: 'a'.repeat(121)
+    }));
+    assert.deepEqual(campos, {
+      nome: 'Use no máximo 120 caracteres no nome.',
+      whatsapp: 'Informe o WhatsApp com DDD, por exemplo (11) 98765-4321.',
+      email: 'Informe um e-mail válido, por exemplo contato@sualoja.com.br.',
+      instagram: 'Use só letras, números, ponto e sublinhado no Instagram, por exemplo @sualoja.',
+      cep: 'Informe o CEP com 8 números, por exemplo 01310-100.',
+      uf: 'Informe a UF com 2 letras, por exemplo SP.'
+    });
+  });
+
+  test('a logo é opcional e segue as regras das fotos: JPG ou PNG, conferida pelos bytes', () => {
+    assert.equal(validarLoja({ ...valida, logo: { conteudo: PNG } }).logo.tipo, 'image/png');
+    const pdf = Buffer.from('%PDF-1.7 qualquer coisa').toString('base64');
+    const campos = camposDoErro(() => validarLoja({ ...valida, nome: '', logo: { conteudo: pdf } }));
+    assert.deepEqual(campos, { nome: 'Informe o nome da loja.', logo: 'A logo não é JPG nem PNG.' });
+  });
+});
+
+describe('loja inicial', () => {
+  test('quem entra com o e-mail da primeira loja assume a loja inicial, sem diferença de maiúsculas', () => {
+    assert.equal(assumeLojaInicial({ email: 'Dona@Exemplo.com', emailDaPrimeiraLoja: ' dona@exemplo.com ' }), true);
+    assert.equal(assumeLojaInicial({ email: 'outra@exemplo.com', emailDaPrimeiraLoja: 'dona@exemplo.com' }), false);
+  });
+
+  test('sem o e-mail da primeira loja configurado, ninguém assume a loja inicial', () => {
+    for (const emailDaPrimeiraLoja of ['', '  ', undefined, null]) {
+      assert.equal(assumeLojaInicial({ email: 'dona@exemplo.com', emailDaPrimeiraLoja }), false);
+    }
+    assert.equal(assumeLojaInicial({ email: '', emailDaPrimeiraLoja: '' }), false);
   });
 });

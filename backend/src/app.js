@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 
 import { rotasDeAlugueis } from './rotas/alugueis.js';
+import { rotasDaSessao, rotasDoLogin } from './rotas/auth.js';
 import { rotasDeClientes } from './rotas/clientes.js';
+import { LIMITE_DO_CADASTRO_DA_LOJA, rotasDeLojas } from './rotas/lojas.js';
 import { LIMITE_DO_CADASTRO_DE_PECA, rotasDePecas } from './rotas/pecas.js';
 import { carregarSessao, conferirOrigem, exigirLoja, exigirSessao } from './sessao.js';
 import { ErroDeNegocio, hojeNaLoja } from './util.js';
@@ -27,7 +29,17 @@ const POLITICA_DE_CONTEUDO = [
 
 // urlPublica: endereço pelo qual as pessoas abrem o sistema. Com https, o cookie vai com Secure.
 // origensPermitidas: de onde podem vir os pedidos que mudam dados (por padrão, só a urlPublica).
-export function criarApp({ pool, hoje = () => hojeNaLoja(), agora = () => new Date(), urlPublica = 'http://localhost:3000', origensPermitidas }) {
+// login: o provedor do Google (auth/google.js), ou null quando não está configurado; os testes passam um falso.
+// emailDaPrimeiraLoja: quem entrar com esse e-mail assume a loja inicial.
+export function criarApp({
+  pool,
+  hoje = () => hojeNaLoja(),
+  agora = () => new Date(),
+  urlPublica = 'http://localhost:3000',
+  origensPermitidas,
+  login = null,
+  emailDaPrimeiraLoja = null
+}) {
   const seguro = urlPublica.startsWith('https://');
   const origens = origensPermitidas ?? [new URL(urlPublica).origin];
 
@@ -49,7 +61,13 @@ export function criarApp({ pool, hoje = () => hojeNaLoja(), agora = () => new Da
   // Daqui em diante, a API exige sessão e loja (princípios V e VI). A sessão é conferida antes de
   // ler o corpo, para ninguém sem login fazer o servidor ler um pedido grande.
   app.use('/api', conferirOrigem(origens), carregarSessao({ pool, agora, seguro }));
+  // Entrar e sair não exigem sessão; GET /api/sessao exige, mas não exige loja.
+  app.use('/api/auth', rotasDoLogin({ pool, agora, seguro, urlPublica, login, emailDaPrimeiraLoja }));
+  app.use('/api/sessao', rotasDaSessao({ pool, seguro }));
   app.use('/api', exigirSessao);
+  // Com sessão e ainda sem loja, só dá para cadastrar a loja. A logo vai junto, então o corpo é maior.
+  app.post('/api/lojas', express.json({ limit: LIMITE_DO_CADASTRO_DA_LOJA }));
+  app.use('/api/lojas', rotasDeLojas({ pool }));
   app.use('/api', exigirLoja);
 
   // O cadastro de peça leva as fotos junto, então só ele aceita um corpo grande. O resto fica em 100 kb.

@@ -11,6 +11,10 @@
   `DATABASE_URL_DAS_MIGRACOES`, `npm run db:migrar` dá as permissões ao `alug_app`, e a `DATABASE_URL`
   passa a usar o `alug_app`.
 
+## Login em desenvolvimento pelo Vite
+
+Pelo Vite (http://localhost:5173), o Google devolve a pessoa para a `URL_PUBLICA` (porta 3000), que publica o último build. O cookie da sessão vale para as duas portas: depois de entrar, dá para voltar à 5173 já com a sessão. Sem `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET`, a API sobe, avisa no console e Entrar volta com o aviso de erro.
+
 ## Passos
 
 1. `npm run db:migrar` no backend: a migração 003 cria contas, lojas e sessões e põe os dados atuais

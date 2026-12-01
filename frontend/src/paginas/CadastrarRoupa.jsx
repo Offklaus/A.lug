@@ -4,21 +4,13 @@ import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Link } from 'react-router';
 
-import { ErroDaApi, api, mensagemGeral } from '../api.js';
+import { ErroDaApi, api, arquivoEmBase64, mensagemGeral } from '../api.js';
 import { AvisoDeErro, AvisoDeSucesso, CampoDeTexto, Icone } from '../componentes/base.jsx';
 import { useApi, useTitulo } from '../ganchos.js';
 
 const CAMPOS_DA_TELA = ['nome', 'categoria', 'ocasiao', 'tamanho', 'cor', 'tecido', 'caracteristicas', 'cuidados', 'valorDiaria', 'caucao', 'fotos'];
 const VAZIO = { nome: '', categoria: '', ocasiao: '', cor: '', tecido: '', cuidados: '', valorDiaria: '', caucao: '' };
 
-function paraBase64(arquivo) {
-  return new Promise((pronto, falha) => {
-    const leitor = new FileReader();
-    leitor.onload = () => pronto(String(leitor.result).split(',')[1] ?? '');
-    leitor.onerror = () => falha(leitor.error);
-    leitor.readAsDataURL(arquivo);
-  });
-}
 
 // Prévia das fotos escolhidas. Tipo, tamanho e quantidade quem confere é a API.
 function AreaDeFotos({ fotos, texto, tipos, erro, aoAdicionar, aoRemover, entrada }) {
@@ -172,7 +164,7 @@ export function CadastrarRoupa() {
     setSalvando(true);
     setMensagem(null);
     try {
-      const fotosEmTexto = await Promise.all(fotos.map(async (foto) => ({ conteudo: await paraBase64(foto.arquivo) })));
+      const fotosEmTexto = await Promise.all(fotos.map(async (foto) => ({ conteudo: await arquivoEmBase64(foto.arquivo) })));
       const resposta = await api('/pecas', {
         metodo: 'POST',
         corpo: { ...campos, categoria, tamanho, caracteristicas: marcadas, fotos: fotosEmTexto }

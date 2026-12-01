@@ -1,9 +1,11 @@
-// Estrutura de todas as telas: menu lateral e o conteúdo da rota atual.
+// Estrutura das telas da loja: menu lateral (com a loja e a conta da sessão) e o conteúdo da rota atual.
 import { useEffect, useRef } from 'react';
 import { Link, Outlet, useLocation } from 'react-router';
 
 import { useTema } from '../ganchos.js';
+import { useSessao } from '../sessao.jsx';
 import { Icone } from './base.jsx';
+import { BotaoSair, Conta } from './Conta.jsx';
 
 // Cada item marca a sua seção, inclusive as telas de dentro dela.
 const ITENS_DO_MENU = [
@@ -26,13 +28,22 @@ function BotaoDeTema() {
 
 function Menu() {
   const { pathname } = useLocation();
+  const { conta, loja } = useSessao();
   return (
     <aside className="menu">
       <div className="menu__marca">
         <Link className="marca" to="/">
           A.lug
         </Link>
-        <span className="menu__sub">Aluguel de roupas</span>
+        <div className="menu__loja">
+          <span className="avatar avatar--loja" aria-hidden="true">
+            {loja.iniciais}
+          </span>
+          <span className="pilha-curta">
+            <span className="menu__loja-nome">{loja.nome}</span>
+            <span className="menu__sub">Sua loja</span>
+          </span>
+        </div>
       </div>
       <nav className="menu__nav" aria-label="Principal">
         <span className="menu__rotulo">Menu</span>
@@ -53,6 +64,10 @@ function Menu() {
       </nav>
       <div className="menu__tema">
         <BotaoDeTema />
+      </div>
+      <div className="menu__conta">
+        <Conta conta={conta} />
+        <BotaoSair />
       </div>
     </aside>
   );

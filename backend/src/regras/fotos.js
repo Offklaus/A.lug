@@ -20,16 +20,21 @@ export function tipoDaImagem(conteudo) {
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 const TAMANHO_MAXIMO_EM_BASE64 = Math.ceil(TAMANHO_MAXIMO_DA_FOTO / 3) * 4;
 
-function lerFoto(foto, numero) {
-  const texto = typeof foto?.conteudo === 'string' ? foto.conteudo : '';
-  if (texto.length > TAMANHO_MAXIMO_EM_BASE64) return { erro: `A foto ${numero} passa de 5 MB. Escolha uma foto menor.` };
-  if (!BASE64.test(texto)) return { erro: `A foto ${numero} não pôde ser lida. Escolha o arquivo de novo.` };
+// nome: como a imagem aparece na mensagem ("A foto 2", "A logo"); menor: o que escolher no lugar.
+function lerImagem(imagem, { nome, menor }) {
+  const texto = typeof imagem?.conteudo === 'string' ? imagem.conteudo : '';
+  if (texto.length > TAMANHO_MAXIMO_EM_BASE64) return { erro: `${nome} passa de 5 MB. Escolha ${menor}.` };
+  if (!BASE64.test(texto)) return { erro: `${nome} não pôde ser lida. Escolha o arquivo de novo.` };
 
   const conteudo = Buffer.from(texto, 'base64');
-  if (conteudo.length > TAMANHO_MAXIMO_DA_FOTO) return { erro: `A foto ${numero} passa de 5 MB. Escolha uma foto menor.` };
+  if (conteudo.length > TAMANHO_MAXIMO_DA_FOTO) return { erro: `${nome} passa de 5 MB. Escolha ${menor}.` };
   const tipo = tipoDaImagem(conteudo);
-  if (!tipo) return { erro: `A foto ${numero} não é JPG nem PNG.` };
+  if (!tipo) return { erro: `${nome} não é JPG nem PNG.` };
   return { foto: { tipo, conteudo, tamanhoBytes: conteudo.length } };
+}
+
+function lerFoto(foto, numero) {
+  return lerImagem(foto, { nome: `A foto ${numero}`, menor: 'uma foto menor' });
 }
 
 // fotos: [{ conteudo: '<base64>' }], na ordem em que devem aparecer.
@@ -42,4 +47,12 @@ export function validarFotos(fotos) {
   const erros = lidas.filter((lida) => lida.erro).map((lida) => lida.erro);
   if (erros.length > 0) throw new ErroDeValidacao({ fotos: erros.join(' ') });
   return lidas.map((lida) => lida.foto);
+}
+
+// A logo da loja segue as regras das fotos: opcional, JPG ou PNG de até 5 MB, conferida pelos bytes.
+export function validarLogo(logo) {
+  if (logo === undefined || logo === null) return null;
+  const lida = lerImagem(logo, { nome: 'A logo', menor: 'uma imagem menor' });
+  if (lida.erro) throw new ErroDeValidacao({ logo: lida.erro });
+  return lida.foto;
 }
