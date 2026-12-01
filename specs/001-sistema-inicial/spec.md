@@ -161,6 +161,27 @@ deve mostrar só a atrasada, e a busca por parte do nome deve achar a peça cert
 
 ---
 
+### User Story 6 - Escolher modo claro ou escuro (Priority: P3)
+
+A atendente troca a aparência das telas entre o modo claro (fundo branco, como no canva do
+projeto) e o modo escuro, por um botão no menu.
+
+**Why this priority**: conforto visual; o sistema funciona igual nos dois modos.
+
+**Independent Test**: em qualquer tela, ligar o modo escuro pelo menu, recarregar a página e ver
+que ele continua; desligar e ver o modo claro.
+
+**Acceptance Scenarios**:
+
+1. **Dado** o modo claro, **Quando** a atendente liga "Modo escuro" no menu, **Então** todas as
+   telas passam para as cores escuras na hora.
+2. **Dado** uma escolha feita, **Quando** a página é recarregada ou aberta de novo neste
+   computador, **Então** a escolha continua valendo, sem mostrar o outro modo antes.
+3. **Dado** que nenhuma escolha foi feita, **Quando** a atendente abre o sistema, **Então** ele
+   segue o modo claro ou escuro do sistema operacional.
+
+---
+
 ### Edge Cases
 
 - Retirada e devolução no mesmo dia: vale como 1 diária.
@@ -227,6 +248,12 @@ deve mostrar só a atrasada, e a busca por parte do nome deve achar a peça cert
   busca por CPF só com os 11 dígitos.
 - **FR-018**: O sistema MUST mostrar a situação do cliente pelo aluguel mais urgente e o histórico
   de aluguéis dele.
+
+**Aparência**
+
+- **FR-019**: O sistema MUST oferecer no menu a troca entre modo claro e modo escuro, valendo para
+  todas as telas e guardada neste computador; sem escolha guardada, MUST seguir o modo do sistema
+  operacional.
 
 ### Non-Functional Requirements
 

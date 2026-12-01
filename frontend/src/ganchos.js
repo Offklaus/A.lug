@@ -95,6 +95,27 @@ export function useBuscaNoEndereco(ler, gravar, espera = 250) {
   return [busca, setBusca, aplicada];
 }
 
+// Modo claro ou escuro. O public/tema.js já aplicou o modo certo antes de a tela aparecer
+// (data-tema no <html>); aqui só se lê esse modo e se troca, guardando a escolha neste computador.
+const CHAVE_DO_TEMA = 'alug-tema';
+
+export function useTema() {
+  const [escuro, setEscuro] = useState(() => document.documentElement.dataset.tema === 'escuro');
+
+  function alternar() {
+    const proximo = escuro ? 'claro' : 'escuro';
+    document.documentElement.dataset.tema = proximo;
+    try {
+      window.localStorage.setItem(CHAVE_DO_TEMA, proximo);
+    } catch {
+      // Sem armazenamento (navegação privada, por exemplo): a escolha vale só nesta visita.
+    }
+    setEscuro(!escuro);
+  }
+
+  return [escuro, alternar];
+}
+
 export function useTitulo(titulo) {
   useEffect(() => {
     document.title = `${titulo} · A.lug`;

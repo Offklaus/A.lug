@@ -26,24 +26,26 @@
   --raio-md: 12px;
   --raio-pill: 999px;
 
-  color-scheme: light dark;
+  color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --porcelana: #1c181d;
-    --superficie: #252027;
-    --linha: #3a333c;
-    --borda-campo: #8a7e88;
-    --tinta: #f2ecf0;
-    --tinta-suave: #b7abb5;
-    --malva: #d79aae;
-    --malva-forte: #e8bccb;
-    --sobre-malva: #241e26;
-    --nevoa: #4a3640;
-    --salvia: #9db8a5;
-    --alerta: #e39a8e;
-  }
+/* Modo escuro: ligado pelo botão do menu (ou pelo sistema operacional, se ninguém escolheu).
+   O public/tema.js põe data-tema no <html> antes de a tela aparecer. */
+:root[data-tema="escuro"] {
+  --porcelana: #1c181d;
+  --superficie: #252027;
+  --linha: #3a333c;
+  --borda-campo: #8a7e88;
+  --tinta: #f2ecf0;
+  --tinta-suave: #b7abb5;
+  --malva: #d79aae;
+  --malva-forte: #e8bccb;
+  --sobre-malva: #241e26;
+  --nevoa: #4a3640;
+  --salvia: #9db8a5;
+  --alerta: #e39a8e;
+
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -132,6 +134,49 @@ a:hover { color: var(--malva-forte); }
 .menu__item:hover { color: var(--tinta); background: var(--porcelana); }
 .menu__item[aria-current] { background: var(--nevoa); color: var(--tinta); font-weight: 600; }
 
+/* Botão do modo escuro, logo abaixo dos itens do menu: parece um item, com um interruptor à direita. */
+.botao-tema {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  border: 0;
+  border-radius: var(--raio-sm);
+  background: transparent;
+  color: var(--tinta-suave);
+  font: inherit;
+  font-size: 15px;
+  line-height: 20px;
+  text-align: left;
+  cursor: pointer;
+}
+.botao-tema:hover { color: var(--tinta); background: var(--porcelana); }
+.botao-tema__texto { white-space: nowrap; }
+.interruptor {
+  position: relative;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 16px;
+  margin-left: auto;
+  border: 1px solid var(--borda-campo);
+  border-radius: var(--raio-pill);
+}
+.interruptor::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--raio-pill);
+  background: var(--borda-campo);
+  transition: transform 0.15s ease;
+}
+.botao-tema[aria-checked="true"] .interruptor { background: var(--malva); border-color: var(--malva); }
+.botao-tema[aria-checked="true"] .interruptor::after { transform: translateX(12px); background: var(--sobre-malva); }
+@media (prefers-reduced-motion: reduce) { .interruptor::after { transition: none; } }
+
 .conteudo {
   flex: 999 1 560px;
   min-width: 0;
@@ -166,6 +211,7 @@ a:hover { color: var(--malva-forte); }
   .menu__marca { padding: 0; }
   .menu__nav { flex-direction: row; flex-wrap: wrap; }
   .menu__item { padding: 10px 12px; }
+  .botao-tema { width: auto; padding: 10px 12px; }
   .conteudo { padding: 24px 16px 48px; gap: 32px; }
 }
 

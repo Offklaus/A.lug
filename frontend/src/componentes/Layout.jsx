@@ -2,6 +2,7 @@
 import { useEffect, useRef } from 'react';
 import { Link, Outlet, useLocation } from 'react-router';
 
+import { useTema } from '../ganchos.js';
 import { Icone } from './base.jsx';
 
 // Cada item marca a sua seção, inclusive as telas de dentro dela.
@@ -10,6 +11,18 @@ const ITENS_DO_MENU = [
   { para: '/alugueis', rotulo: 'Aluguéis', icone: 'calendario', traco: 1.3, telas: ['/alugueis', '/novo-aluguel'] },
   { para: '/clientes', rotulo: 'Clientes', icone: 'cliente', traco: 1.3, telas: ['/clientes'] }
 ];
+
+// Interruptor do modo escuro, logo abaixo dos itens do menu. Desligado é o modo claro (o do canva).
+function BotaoDeTema() {
+  const [escuro, alternar] = useTema();
+  return (
+    <button type="button" className="botao-tema" role="switch" aria-checked={escuro} onClick={alternar}>
+      <Icone nome="lua" />
+      <span className="botao-tema__texto">Modo escuro</span>
+      <span className="interruptor" aria-hidden="true" />
+    </button>
+  );
+}
 
 function Menu() {
   const { pathname } = useLocation();
@@ -38,6 +51,9 @@ function Menu() {
           );
         })}
       </nav>
+      <div className="menu__tema">
+        <BotaoDeTema />
+      </div>
     </aside>
   );
 }
