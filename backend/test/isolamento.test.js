@@ -133,6 +133,7 @@ describe('isolamento entre lojas pela API', { skip: PULAR }, () => {
   let api;
   let lojaA;
   let lojaB;
+  let cookies;
   let daLojaA;
 
   before(async () => {
@@ -142,6 +143,7 @@ describe('isolamento entre lojas pela API', { skip: PULAR }, () => {
     const sessaoB = await criarSessaoDeTeste(pool, { nome: 'Bruno Lima', loja: 'Loja B' });
     lojaA = chamador(api.base, { cookie: sessaoA.cookie });
     lojaB = chamador(api.base, { cookie: sessaoB.cookie });
+    cookies = { a: sessaoA.cookie, b: sessaoB.cookie };
 
     // Loja A: uma peça com foto, uma cliente, um aluguel agendado e um atrasado.
     const { corpo: { peca } } = await lojaA('POST', '/pecas', {
@@ -193,6 +195,8 @@ describe('isolamento entre lojas pela API', { skip: PULAR }, () => {
   test('ids da outra loja respondem 404, igual a um id que não existe', async () => {
     const pares = [
       ['GET', `/pecas/${daLojaA.pecaId}`, '/pecas/999999'],
+      ['PUT', `/pecas/${daLojaA.pecaId}`, '/pecas/999999'],
+      ['DELETE', `/pecas/${daLojaA.pecaId}`, '/pecas/999999'],
       ['GET', `/pecas/${daLojaA.pecaId}/fotos/${daLojaA.fotoId}`, '/pecas/999999/fotos/999999'],
       ['GET', `/clientes/${daLojaA.clienteId}`, '/clientes/999999'],
       ['POST', `/alugueis/${daLojaA.aluguelId}/devolucao`, '/alugueis/999999/devolucao'],
@@ -227,5 +231,22 @@ describe('isolamento entre lojas pela API', { skip: PULAR }, () => {
   test('o CPF não repete dentro da mesma loja', async () => {
     const repetido = await lojaB('POST', '/clientes', { nome: 'Outra Joana', telefone: '(21) 91234-5678', cpf: '111.444.777-35' });
     assert.deepEqual([repetido.status, repetido.corpo.erro.codigo], [409, 'cpf_ja_cadastrado']);
+  });
+
+  test('Minha loja é sempre a da sessão: mudar a loja B não toca na loja A', async () => {
+    const daB = (await lojaB('GET', '/loja')).corpo;
+    assert.equal(daB.loja.nome, 'Loja B');
+    assert.equal((await lojaB('PUT', '/loja', { ...daB.formulario, nome: 'Loja B renovada' })).status, 200);
+    assert.equal((await lojaA('GET', '/loja')).corpo.loja.nome, 'Loja A');
+    assert.equal((await lojaB('GET', '/loja')).corpo.loja.nome, 'Loja B renovada');
+  });
+
+  test('a logo é a da loja da sessão: a loja B não vê a logo da loja A', async () => {
+    const daA = (await lojaA('GET', '/loja')).corpo;
+    assert.equal((await lojaA('PUT', '/loja', { ...daA.formulario, logo: { conteudo: JPEG.toString('base64') } })).status, 200);
+    const enderecoDaLogo = new URL((await lojaA('GET', '/loja')).corpo.loja.logo, api.base);
+    const comA = await fetch(enderecoDaLogo, { headers: { cookie: cookies.a } });
+    assert.deepEqual([comA.status, Buffer.from(await comA.arrayBuffer())], [200, JPEG]);
+    assert.equal((await fetch(enderecoDaLogo, { headers: { cookie: cookies.b } })).status, 404, 'a loja B não tem logo e não vê a da A');
   });
 });

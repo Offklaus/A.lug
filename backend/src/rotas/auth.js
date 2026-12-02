@@ -4,6 +4,7 @@ import { Router } from 'express';
 import { LOJA_INICIAL, transacao } from '../db.js';
 import { iniciais } from '../regras/clientes.js';
 import { assumeLojaInicial, destinoDepoisDoLogin } from '../regras/lojas.js';
+import { urlDaLogo } from './lojas.js';
 import { NOME_DO_COOKIE, apagarCookieDaSessao, criarSessao, encerrarSessao, exigirSessao, gravarCookieDaSessao, lerCookie } from '../sessao.js';
 
 // Guarda o state, o nonce e o verificador do PKCE entre a ida ao Google e a volta. Só vale 10 minutos
@@ -107,7 +108,7 @@ export function rotasDaSessao({ pool, seguro }) {
     const { conta, loja } = req.sessao;
     res.json({
       conta: { nome: conta.nome, email: conta.email, iniciais: iniciais(conta.nome) },
-      loja: loja && { nome: loja.nome, iniciais: iniciais(loja.nome), temLogo: loja.temLogo }
+      loja: loja && { nome: loja.nome, iniciais: iniciais(loja.nome), temLogo: loja.temLogo, logo: loja.temLogo ? urlDaLogo(loja.alteradaEm) : null }
     });
   });
 

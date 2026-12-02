@@ -5,57 +5,13 @@ import { flushSync } from 'react-dom';
 import { useNavigate } from 'react-router';
 
 import { ErroDaApi, api, arquivoEmBase64, mensagemGeral } from '../api.js';
-import { AvisoDeErro, AvisoDeSucesso, CampoDeTexto, Icone } from '../componentes/base.jsx';
+import { AvisoDeErro, AvisoDeSucesso, Icone } from '../componentes/base.jsx';
+import { CAMPOS_DA_LOJA, LOJA_VAZIA, SecoesDaLoja } from '../componentes/CamposDaLoja.jsx';
 import { BotaoSair, Conta } from '../componentes/Conta.jsx';
 import { useTitulo } from '../ganchos.js';
 import { useSessao } from '../sessao.jsx';
 
-// Os campos de cada seção, como no canva. Rótulos e exemplos são só texto da tela.
-const SECOES = [
-  {
-    id: 'identidade',
-    titulo: 'Identidade',
-    ajuda: 'O nome aparece no menu. A logo é opcional (JPG ou PNG de até 5 MB).',
-    comLogo: true,
-    campos: [{ id: 'nome', rotulo: 'Nome da loja', exemplo: 'Ex.: Ateliê Malva', largo: true, maxLength: 120, autoComplete: 'organization' }]
-  },
-  {
-    id: 'empresa',
-    titulo: 'Empresa',
-    ajuda: 'Sem empresa aberta, use o CPF do responsável.',
-    campos: [
-      { id: 'razaoSocial', rotulo: 'Razão social (opcional)', exemplo: 'Ex.: Ateliê Malva Aluguel de Roupas Ltda.', maxLength: 200 },
-      { id: 'documento', rotulo: 'CNPJ ou CPF (opcional)', exemplo: '00.000.000/0000-00', inputMode: 'numeric' }
-    ]
-  },
-  {
-    id: 'contato',
-    titulo: 'Contato',
-    ajuda: 'Por onde os clientes falam com a loja.',
-    campos: [
-      { id: 'whatsapp', rotulo: 'WhatsApp', exemplo: '(11) 90000-0000', type: 'tel', autoComplete: 'tel' },
-      { id: 'email', rotulo: 'E-mail da loja', exemplo: 'contato@sualoja.com.br', type: 'email', autoComplete: 'email' },
-      { id: 'instagram', rotulo: 'Instagram (opcional)', exemplo: '@sualoja' }
-    ]
-  },
-  {
-    id: 'endereco',
-    titulo: 'Endereço',
-    ajuda: 'Onde os clientes retiram e devolvem as peças.',
-    campos: [
-      { id: 'cep', rotulo: 'CEP', exemplo: '00000-000', inputMode: 'numeric', autoComplete: 'postal-code' },
-      { id: 'rua', rotulo: 'Rua', exemplo: 'Ex.: Rua das Flores', maxLength: 200, autoComplete: 'address-line1' },
-      { id: 'numero', rotulo: 'Número', exemplo: '120', maxLength: 20 },
-      { id: 'complemento', rotulo: 'Complemento (opcional)', exemplo: 'Sala 3', maxLength: 100, autoComplete: 'address-line2' },
-      { id: 'bairro', rotulo: 'Bairro', exemplo: 'Centro', maxLength: 100 },
-      { id: 'cidade', rotulo: 'Cidade', exemplo: 'São Paulo', maxLength: 100, autoComplete: 'address-level2' },
-      { id: 'uf', rotulo: 'UF', exemplo: 'SP', maxLength: 2, autoComplete: 'address-level1' }
-    ]
-  }
-];
-
-const CAMPOS_DA_TELA = [...SECOES.flatMap((secao) => secao.campos.map((campo) => campo.id)), 'logo'];
-const VAZIO = Object.fromEntries(CAMPOS_DA_TELA.filter((id) => id !== 'logo').map((id) => [id, '']));
+const CAMPOS_DA_TELA = CAMPOS_DA_LOJA;
 
 // A logo escolhida, com a prévia local (blob:). Tipo e tamanho quem confere é a API.
 function EscolherLogo({ logo, erro, aoEscolher }) {
@@ -89,7 +45,7 @@ export function NovaLoja() {
   const navegar = useNavigate();
   const formulario = useRef(null);
   const avisoDeSucesso = useRef(null);
-  const [campos, setCampos] = useState(VAZIO);
+  const [campos, setCampos] = useState(LOJA_VAZIA);
   const [logo, setLogo] = useState(null);
   const [erros, setErros] = useState({});
   const [mensagem, setMensagem] = useState(null);
@@ -166,24 +122,12 @@ export function NovaLoja() {
         <form ref={formulario} className="formulario" onSubmit={criar} noValidate aria-busy={enviando}>
           {/* Depois de criada, nada muda aqui: os dados passam a ser editados em Minha loja. */}
           <fieldset className="campos-da-loja" disabled={Boolean(criada)}>
-            {SECOES.map((secao) => (
-              <section key={secao.id} className="secao-formulario" aria-labelledby={`secao-${secao.id}`}>
-                <div className="pilha-curta">
-                  <h2 className="subtitulo-secao" id={`secao-${secao.id}`}>
-                    {secao.titulo}
-                  </h2>
-                  <p className="legenda">{secao.ajuda}</p>
-                </div>
-                {secao.comLogo && <EscolherLogo logo={logo} erro={erros.logo} aoEscolher={escolherLogo} />}
-                <div className="grupo">
-                  {secao.campos.map(({ id, rotulo, exemplo, largo, ...atributos }) => (
-                    <div key={id} className={largo ? 'campo--largo' : undefined}>
-                      <CampoDeTexto id={id} rotulo={rotulo} erro={erros[id]} valor={campos[id]} aoMudar={mudar(id)} placeholder={exemplo} {...atributos} />
-                    </div>
-                  ))}
-                </div>
-              </section>
-            ))}
+            <SecoesDaLoja
+              valores={campos}
+              erros={erros}
+              aoMudar={mudar}
+              logo={<EscolherLogo logo={logo} erro={erros.logo} aoEscolher={escolherLogo} />}
+            />
           </fieldset>
 
           <div aria-live="polite">

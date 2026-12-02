@@ -63,7 +63,7 @@ export function carregarSessao({ pool, agora, seguro }) {
     }
     const { rows } = await pool.query(
       `SELECT s.id, s.expira_em, c.id AS conta_id, c.nome AS conta_nome, c.email AS conta_email,
-              l.id AS loja_id, l.nome AS loja_nome, (l.logo IS NOT NULL) AS loja_tem_logo
+              l.id AS loja_id, l.nome AS loja_nome, (l.logo IS NOT NULL) AS loja_tem_logo, l.alterada_em AS loja_alterada_em
          FROM sessoes s
          JOIN contas c ON c.id = s.conta_id
          LEFT JOIN lojas l ON l.dona_id = c.id
@@ -83,7 +83,7 @@ export function carregarSessao({ pool, agora, seguro }) {
     req.sessao = {
       id: linha.id,
       conta: { id: linha.conta_id, nome: linha.conta_nome, email: linha.conta_email },
-      loja: linha.loja_id ? { id: linha.loja_id, nome: linha.loja_nome, temLogo: linha.loja_tem_logo } : null
+      loja: linha.loja_id ? { id: linha.loja_id, nome: linha.loja_nome, temLogo: linha.loja_tem_logo, alteradaEm: linha.loja_alterada_em } : null
     };
     proximo();
   };

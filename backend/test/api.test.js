@@ -265,4 +265,138 @@ describe('API com banco de dados', { skip: URL_DO_BANCO ? false : MOTIVO_PARA_PU
     // Com a devolução registrada, a peça volta a aceitar aluguel nos dias livres.
     assert.equal((await alugar('2026-12-20', '2026-12-21')).status, 201);
   });
+
+  test('detalhe da peça: ficha, valores, aluguéis, datas, ações e os campos para a edição', async () => {
+    const { status, corpo } = await chamar('GET', `/pecas/${pecaId}`);
+    assert.equal(status, 200);
+    assert.equal(corpo.peca.nome, 'Vestido longo Serena');
+    assert.deepEqual(corpo.detalhes, [{ rotulo: 'Categoria', valor: 'Vestido' }, { rotulo: 'Tamanho', valor: 'M' }]);
+    assert.deepEqual(corpo.peca.caracteristicas, ['Com forro']);
+    assert.deepEqual([corpo.peca.valorDiaria, corpo.peca.caucao], ['R$ 180,00', 'R$ 300,00']);
+    assert.deepEqual([corpo.peca.acoes.alugar, corpo.peca.acoes.editar], [true, true]);
+    assert.match(corpo.datas, /^Cadastrada em \d{2}\/\d{2}\/\d{4}$/);
+    assert.equal(corpo.alugueisVazio, null);
+
+    // Os aluguéis da peça, do mais novo para o mais antigo, sem os cancelados.
+    assert.ok(corpo.alugueis.length > 0);
+    assert.ok(corpo.alugueis.every((aluguel) => aluguel.cliente === 'Marina Albuquerque' && aluguel.situacao.codigo !== 'cancelado'));
+    const retiradas = corpo.alugueis.map((aluguel) => aluguel.dataRetirada);
+    assert.deepEqual(retiradas, [...retiradas].sort().reverse());
+
+    assert.deepEqual(corpo.formulario, {
+      nome: 'Vestido longo Serena', categoria: 'Vestido', ocasiao: '', tamanho: 'M', cor: '', tecido: '',
+      caracteristicas: ['Com forro'], cuidados: '', valorDiaria: '180,00', caucao: '300,00'
+    });
+  });
+
+  test('edita campos e fotos: muda o acervo e o detalhe, e a foto que saiu deixa de existir', async () => {
+    const emBase64 = (texto, assinatura) => Buffer.concat([Buffer.from(assinatura), Buffer.from(texto)]);
+    const primeira = emBase64('primeira', [0xff, 0xd8, 0xff, 0xe0]);
+    const segunda = emBase64('segunda', [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const terceira = emBase64('terceira', [0xff, 0xd8, 0xff, 0xe0]);
+    const { corpo: { peca } } = await chamar('POST', '/pecas', {
+      nome: 'Macacão Lírio', categoria: 'Macacão', tamanho: 'M', valorDiaria: '140',
+      fotos: [{ conteudo: primeira.toString('base64') }, { conteudo: segunda.toString('base64') }]
+    });
+    const { corpo: antes } = await chamar('GET', `/pecas/${peca.id}`);
+    const [fotoUm, fotoDois] = antes.peca.fotos;
+
+    const editada = await chamar('PUT', `/pecas/${peca.id}`, {
+      ...antes.formulario, cor: 'Verde-oliva', valorDiaria: '160,00',
+      fotos: [{ id: fotoDois.id }, { conteudo: terceira.toString('base64') }]
+    });
+    assert.deepEqual([editada.status, editada.corpo.mensagem], [200, 'Alterações salvas.']);
+
+    const { corpo: depois } = await chamar('GET', `/pecas/${peca.id}`);
+    assert.deepEqual(depois.peca.fotos.map((foto) => foto.id).slice(0, 1), [fotoDois.id], 'a segunda foto virou a capa');
+    assert.equal(depois.peca.fotos.length, 2);
+    assert.equal(depois.peca.capa, fotoDois.url);
+    assert.ok(depois.detalhes.some((item) => item.rotulo === 'Cor' && item.valor === 'Verde-oliva'));
+    assert.equal(depois.peca.valorDiaria, 'R$ 160,00');
+    assert.match(depois.datas, /última alteração em \d{2}\/\d{2}\/\d{4}$/);
+
+    const comCookie = { headers: { cookie: sessao.cookie } };
+    assert.equal((await fetch(new URL(fotoUm.url, base), comCookie)).status, 404, 'a foto que saiu deixa de existir');
+    const nova = await fetch(new URL(depois.peca.fotos[1].url, base), comCookie);
+    assert.deepEqual(Buffer.from(await nova.arrayBuffer()), terceira);
+
+    const noAcervo = (await chamar('GET', '/pecas?busca=lirio')).corpo.pecas[0];
+    assert.deepEqual([noAcervo.ficha.resumo, noAcervo.capa], ['Tamanho M · R$ 160,00 por dia', fotoDois.url]);
+  });
+
+  test('mudar a diária vale para aluguéis novos: os já registrados mantêm o valor combinado', async () => {
+    const { corpo: antes } = await chamar('GET', `/pecas/${pecaId}`);
+    assert.equal((await chamar('PUT', `/pecas/${pecaId}`, { ...antes.formulario, valorDiaria: '250,00' })).status, 200);
+    const daPeca = (await chamar('GET', '/alugueis')).corpo.alugueis.filter((aluguel) => aluguel.peca.id === pecaId);
+    assert.ok(daPeca.length > 0);
+    assert.ok(daPeca.every((aluguel) => aluguel.valorDiaria === 'R$ 180,00'));
+    assert.equal((await chamar('GET', `/pecas/${pecaId}`)).corpo.peca.valorDiaria, 'R$ 250,00');
+  });
+
+  test('edição com erro volta 422 com os campos e não muda nada; id que não existe dá 404', async () => {
+    const { corpo: antes } = await chamar('GET', `/pecas/${pecaId}`);
+    const invalida = await chamar('PUT', `/pecas/${pecaId}`, { ...antes.formulario, nome: '', fotos: [{ id: 999999 }] });
+    assert.equal(invalida.status, 422);
+    assert.deepEqual(Object.keys(invalida.corpo.erro.campos).sort(), ['fotos', 'nome']);
+    assert.equal(invalida.corpo.erro.campos.fotos, 'A foto 1 não é desta peça.');
+    assert.equal((await chamar('GET', `/pecas/${pecaId}`)).corpo.peca.nome, 'Vestido longo Serena');
+    assert.equal((await chamar('PUT', '/pecas/999999', antes.formulario)).status, 404);
+  });
+
+  test('exclui uma peça sem pendências: some do acervo, da busca e do novo aluguel, e o histórico continua com ela', async () => {
+    const { corpo: { peca } } = await chamar('POST', '/pecas', { nome: 'Saia plissada Rosé', categoria: 'Saia', tamanho: 'PP', valorDiaria: '80' });
+    await comLoja(pool, sessao.loja.id, (db) => db.query(
+      `INSERT INTO alugueis (peca_id, cliente_id, data_retirada, data_devolucao, valor_diaria_centavos, valor_total_centavos, status, devolvido_em)
+       VALUES ($1, $2, '2026-11-10', '2026-11-12', 8000, 24000, 'devolvido', '2026-11-12')`,
+      [peca.id, clienteId]
+    ));
+
+    const { corpo: detalhe } = await chamar('GET', `/pecas/${peca.id}`);
+    assert.deepEqual(detalhe.peca.acoes.excluir, {
+      pode: true,
+      titulo: 'Excluir Saia plissada Rosé?',
+      texto: 'A peça sai do acervo e não pode mais ser alugada. O aluguel já devolvido continua no histórico do cliente.',
+      bloqueios: []
+    });
+
+    const exclusao = await chamar('DELETE', `/pecas/${peca.id}`);
+    assert.deepEqual([exclusao.status, exclusao.corpo.mensagem], [200, 'Saia plissada Rosé não aparece mais no acervo.']);
+
+    assert.equal((await chamar('GET', '/pecas?busca=rose')).corpo.pecas.length, 0);
+    assert.equal((await chamar('GET', `/pecas/${peca.id}`)).status, 404);
+    assert.equal((await chamar('PUT', `/pecas/${peca.id}`, detalhe.formulario)).status, 404);
+    assert.equal((await chamar('DELETE', `/pecas/${peca.id}`)).status, 404);
+    assert.equal((await chamar('GET', `/alugueis/novo?peca=${peca.id}`)).status, 422);
+    const simulacao = await chamar('POST', '/alugueis/simulacao', { pecaId: peca.id, dataRetirada: '2026-12-20', dataDevolucao: '2026-12-21' });
+    assert.deepEqual([simulacao.status, simulacao.corpo.erro.campos], [422, { pecaId: 'Essa peça não existe.' }]);
+
+    // O histórico do cliente e a lista de aluguéis continuam mostrando a peça.
+    const cliente = await chamar('GET', `/clientes/${clienteId}`);
+    assert.ok(cliente.corpo.alugueis.some((aluguel) => aluguel.peca.nome === 'Saia plissada Rosé'));
+    assert.ok((await chamar('GET', '/alugueis?busca=rose')).corpo.alugueis.length > 0);
+  });
+
+  test('peça com aluguel agendado não pode ser excluída: 409 com os aluguéis que impedem', async () => {
+    const { corpo: detalhe } = await chamar('GET', `/pecas/${pecaId}`);
+    assert.deepEqual([detalhe.peca.acoes.excluir.pode, detalhe.peca.acoes.excluir.titulo], [false, 'Essa peça ainda não pode ser excluída']);
+
+    const { status, corpo } = await chamar('DELETE', `/pecas/${pecaId}`);
+    assert.deepEqual([status, corpo.erro.codigo], [409, 'peca_com_alugueis']);
+    assert.equal(corpo.erro.mensagem, detalhe.peca.acoes.excluir.texto);
+    assert.equal(corpo.erro.titulo, detalhe.peca.acoes.excluir.titulo, 'o diálogo troca o título sem buscar o detalhe de novo');
+    assert.ok(corpo.erro.alugueis.length > 0);
+    assert.ok(corpo.erro.alugueis.every((aluguel) => aluguel.situacao.codigo !== 'devolvido'));
+    assert.equal((await chamar('GET', `/pecas/${pecaId}`)).status, 200, 'a peça continua no acervo');
+  });
+
+  test('trocar só a ordem de fotos que já existem muda a capa (a chave da ordem é conferida no fim do comando)', async () => {
+    const lirio = (await chamar('GET', '/pecas?busca=lirio')).corpo.pecas[0];
+    const { corpo: antes } = await chamar('GET', `/pecas/${lirio.id}`);
+    const [primeira, segunda] = antes.peca.fotos;
+    const trocada = await chamar('PUT', `/pecas/${lirio.id}`, { ...antes.formulario, fotos: [{ id: segunda.id }, { id: primeira.id }] });
+    assert.equal(trocada.status, 200);
+    const { corpo: depois } = await chamar('GET', `/pecas/${lirio.id}`);
+    assert.deepEqual(depois.peca.fotos.map((foto) => foto.id), [segunda.id, primeira.id]);
+    assert.equal(depois.peca.capa, segunda.url);
+  });
 });

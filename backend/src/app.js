@@ -7,7 +7,7 @@ import express from 'express';
 import { rotasDeAlugueis } from './rotas/alugueis.js';
 import { rotasDaSessao, rotasDoLogin } from './rotas/auth.js';
 import { rotasDeClientes } from './rotas/clientes.js';
-import { LIMITE_DO_CADASTRO_DA_LOJA, rotasDeLojas } from './rotas/lojas.js';
+import { LIMITE_DO_CADASTRO_DA_LOJA, rotasDaLoja, rotasDeLojas } from './rotas/lojas.js';
 import { LIMITE_DO_CADASTRO_DE_PECA, rotasDePecas } from './rotas/pecas.js';
 import { carregarSessao, conferirOrigem, exigirLoja, exigirSessao } from './sessao.js';
 import { ErroDeNegocio, hojeNaLoja } from './util.js';
@@ -70,10 +70,13 @@ export function criarApp({
   app.use('/api/lojas', rotasDeLojas({ pool }));
   app.use('/api', exigirLoja);
 
-  // O cadastro de peça leva as fotos junto, então só ele aceita um corpo grande. O resto fica em 100 kb.
+  // Peça (cadastro e edição) leva as fotos junto e Minha loja leva a logo: só eles aceitam um corpo grande. O resto fica em 100 kb.
   app.post('/api/pecas', express.json({ limit: LIMITE_DO_CADASTRO_DE_PECA }));
+  app.put('/api/pecas/:id', express.json({ limit: LIMITE_DO_CADASTRO_DE_PECA }));
+  app.put('/api/loja', express.json({ limit: LIMITE_DO_CADASTRO_DA_LOJA }));
   app.use(express.json({ limit: '100kb' }));
 
+  app.use('/api/loja', rotasDaLoja({ pool }));
   app.use('/api/pecas', rotasDePecas(contexto));
   app.use('/api/clientes', rotasDeClientes(contexto));
   app.use('/api/alugueis', rotasDeAlugueis(contexto));

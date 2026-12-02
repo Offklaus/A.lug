@@ -107,16 +107,16 @@ Aplicação web: `backend/src/`, `backend/test/`, `backend/db/migrations/` e `fr
 
 ### Tests for User Story 3 ⚠️
 
-- [ ] T029 [P] [US3] Testes de `planejarFotos` e da nova `acoesDaPeca` em backend/test/regras.test.js (data-model.md pecas_fotos.loja_id; até 5 fotos, só ids da própria peça, ordem e capa)
-- [ ] T030 [P] [US3] Testes de API em backend/test/api.test.js (e o `PUT` de id de outra loja dando 404 em backend/test/isolamento.test.js): `GET /api/pecas/:id` com o detalhe completo; `PUT /api/pecas/:id` com campos e fotos; diária nova não muda aluguel já registrado; 422
+- [X] T029 [P] [US3] Testes de `planejarFotos` e da nova `acoesDaPeca` em backend/test/regras.test.js (data-model.md pecas_fotos.loja_id; até 5 fotos, só ids da própria peça, ordem e capa)
+- [X] T030 [P] [US3] Testes de API em backend/test/api.test.js (e o `PUT` de id de outra loja dando 404 em backend/test/isolamento.test.js): `GET /api/pecas/:id` com o detalhe completo; `PUT /api/pecas/:id` com campos e fotos; diária nova não muda aluguel já registrado; 422
 
 ### Implementation for User Story 3
 
-- [ ] T031 [US3] Implementar `planejarFotos` e a nova `acoesDaPeca` em backend/src/regras/pecas.js
-- [ ] T032 [US3] Criar `GET` e `PUT /api/pecas/:id` em backend/src/rotas/pecas.js, atualizando pecas.alterada_em (data-model.md pecas.alterada_em)
-- [ ] T033 [P] [US3] Criar frontend/src/paginas/Peca.jsx conforme a tela Detalhe da peça do canva
-- [ ] T034 [P] [US3] Criar frontend/src/paginas/EditarRoupa.jsx conforme a tela Editar roupa do canva
-- [ ] T035 [US3] Ligar `/pecas/:id` e `/pecas/:id/editar` em frontend/src/main.jsx e abrir o detalhe pelo cartão em frontend/src/paginas/Acervo.jsx
+- [X] T031 [US3] Implementar `planejarFotos` e a nova `acoesDaPeca` em backend/src/regras/pecas.js (`planejarFotos` ficou em backend/src/regras/fotos.js, junto das outras regras de foto; a migração backend/db/migrations/004_ordem_das_fotos.sql deixa a chave (peca_id, ordem) ser conferida no fim do comando, para a troca de ordem caber num UPDATE)
+- [X] T032 [US3] Criar `GET` e `PUT /api/pecas/:id` em backend/src/rotas/pecas.js, atualizando pecas.alterada_em (data-model.md pecas.alterada_em)
+- [X] T033 [P] [US3] Criar frontend/src/paginas/Peca.jsx conforme a tela Detalhe da peça do canva
+- [X] T034 [P] [US3] Criar frontend/src/paginas/EditarRoupa.jsx conforme a tela Editar roupa do canva
+- [X] T035 [US3] Ligar `/pecas/:id` e `/pecas/:id/editar` em frontend/src/main.jsx e abrir o detalhe pelo cartão em frontend/src/paginas/Acervo.jsx
 
 **Checkpoint**: CRUD de roupas sem a exclusão.
 
@@ -130,14 +130,14 @@ Aplicação web: `backend/src/`, `backend/test/`, `backend/db/migrations/` e `fr
 
 ### Tests for User Story 4 ⚠️
 
-- [ ] T036 [P] [US4] Testes de `podeExcluirPeca` em backend/test/regras.test.js: em andamento, atrasado e agendado bloqueiam; devolvido e cancelado não
-- [ ] T037 [P] [US4] Testes de API em backend/test/api.test.js (e o `DELETE` de id de outra loja dando 404 em backend/test/isolamento.test.js): `DELETE` 200 e a peça some de acervo, busca e escolha de peça; 409 `peca_com_alugueis` com a lista; histórico do cliente mantém a peça; detalhe da excluída dá 404
+- [X] T036 [P] [US4] Testes de `podeExcluirPeca` em backend/test/regras.test.js: em andamento, atrasado e agendado bloqueiam; devolvido e cancelado não
+- [X] T037 [P] [US4] Testes de API em backend/test/api.test.js (e o `DELETE` de id de outra loja dando 404 em backend/test/isolamento.test.js): `DELETE` 200 e a peça some de acervo, busca e escolha de peça; 409 `peca_com_alugueis` com a lista; histórico do cliente mantém a peça; detalhe da excluída dá 404
 
 ### Implementation for User Story 4
 
-- [ ] T038 [US4] Implementar `podeExcluirPeca` em backend/src/regras/pecas.js
-- [ ] T039 [US4] Criar `DELETE /api/pecas/:id` (data-model.md pecas.excluida_em) e esconder as peças excluídas das listas e do novo aluguel em backend/src/rotas/pecas.js e backend/src/rotas/alugueis.js
-- [ ] T040 [US4] Criar frontend/src/componentes/ExcluirPeca.jsx conforme a tela Excluir peça do canva, aberto pelo detalhe
+- [X] T038 [US4] Implementar `podeExcluirPeca` em backend/src/regras/pecas.js
+- [X] T039 [US4] Criar `DELETE /api/pecas/:id` (data-model.md pecas.excluida_em) e esconder as peças excluídas das listas e do novo aluguel em backend/src/rotas/pecas.js e backend/src/rotas/alugueis.js
+- [X] T040 [US4] Criar frontend/src/componentes/ExcluirPeca.jsx conforme a tela Excluir peça do canva, aberto pelo detalhe
 
 **Checkpoint**: CRUD de roupas completo.
 
@@ -151,19 +151,19 @@ Aplicação web: `backend/src/`, `backend/test/`, `backend/db/migrations/` e `fr
 
 ### Tests for User Story 5 ⚠️
 
-- [ ] T041 [P] [US5] Testes de API em backend/test/api.test.js: `GET` e `PUT /api/loja`, `GET /api/loja/logo`; `POST /api/sessao/sair` invalida a sessão
+- [X] T041 [P] [US5] Testes de API em backend/test/login.test.js, onde as lojas são criadas com logo (e Minha loja com duas lojas em backend/test/isolamento.test.js): `GET` e `PUT /api/loja`, `GET /api/loja/logo`; `POST /api/sessao/sair` invalida a sessão
 
 ### Implementation for User Story 5
 
-- [ ] T042 [US5] Criar `GET` e `PUT /api/loja` e `GET /api/loja/logo` em backend/src/rotas/lojas.js, atualizando lojas.alterada_em (data-model.md lojas.alterada_em)
-- [ ] T043 [US5] Criar frontend/src/paginas/MinhaLoja.jsx conforme a tela Minha loja do canva e o item Minha loja em frontend/src/componentes/Layout.jsx
+- [X] T042 [US5] Criar `GET` e `PUT /api/loja` e `GET /api/loja/logo` em backend/src/rotas/lojas.js, atualizando lojas.alterada_em (data-model.md lojas.alterada_em)
+- [X] T043 [US5] Criar frontend/src/paginas/MinhaLoja.jsx conforme a tela Minha loja do canva e o item Minha loja em frontend/src/componentes/Layout.jsx
 
 ---
 
 ## Phase 8: Polish & Cross-Cutting Concerns
 
 - [X] T044 [P] Ajustar os dados de exemplo em backend/db/dados-de-exemplo.sql para criar a loja e preencher `loja_id` (feito na fundação: `carregarExemplo` grava na loja inicial e o `loja_id` vem da transação, sem mudar o SQL)
-- [ ] T045 [P] Atualizar o README do design system e o CLAUDE.md com as telas novas (Entrar, Cadastrar a loja, Detalhe, Editar, Excluir, Minha loja)
+- [X] T045 [P] Atualizar o README do design system e o CLAUDE.md com as telas novas (Entrar, Cadastrar a loja, Detalhe, Editar, Excluir, Minha loja)
 - [ ] T046 Validar seguindo specs/002-varias-lojas/quickstart.md com duas contas Google, rodar `npm test`, `npm run build` e `/code-review`
 
 ---

@@ -1,5 +1,5 @@
 // Regras das fotos das peças: até 5 fotos JPG ou PNG de até 5 MB cada. A primeira vira a capa.
-import { ErroDeValidacao } from '../util.js';
+import { ErroDeValidacao, idPositivo } from '../util.js';
 
 export const FOTOS_POR_PECA = 5;
 export const TAMANHO_MAXIMO_DA_FOTO = 5 * 1024 * 1024;
@@ -47,6 +47,37 @@ export function validarFotos(fotos) {
   const erros = lidas.filter((lida) => lida.erro).map((lida) => lida.erro);
   if (erros.length > 0) throw new ErroDeValidacao({ fotos: erros.join(' ') });
   return lidas.map((lida) => lida.foto);
+}
+
+// Edição das fotos de uma peça. atuais: os ids das fotos dela hoje. pedidas: a lista final, em ordem:
+// { id } mantém uma foto da peça, { conteudo } é uma foto nova. Sem lista, as fotos não mudam (null).
+export function planejarFotos(atuais, pedidas) {
+  if (pedidas === undefined || pedidas === null) return null;
+  if (!Array.isArray(pedidas)) throw new ErroDeValidacao({ fotos: 'Envie as fotos como uma lista.' });
+  if (pedidas.length > FOTOS_POR_PECA) throw new ErroDeValidacao({ fotos: `Envie no máximo ${FOTOS_POR_PECA} fotos.` });
+
+  const erros = [];
+  const manter = [];
+  const inserir = [];
+  const usadas = new Set();
+  pedidas.forEach((pedida, indice) => {
+    const ordem = indice + 1;
+    if (pedida?.id !== undefined) {
+      const id = idPositivo(pedida.id);
+      if (id === null || !atuais.includes(id)) erros.push(`A foto ${ordem} não é desta peça.`);
+      else if (usadas.has(id)) erros.push(`A foto ${ordem} repete uma foto da lista.`);
+      else {
+        usadas.add(id);
+        manter.push({ id, ordem });
+      }
+      return;
+    }
+    const lida = lerFoto(pedida, ordem);
+    if (lida.erro) erros.push(lida.erro);
+    else inserir.push({ ordem, ...lida.foto });
+  });
+  if (erros.length > 0) throw new ErroDeValidacao({ fotos: erros.join(' ') });
+  return { manter, apagar: atuais.filter((id) => !usadas.has(id)), inserir };
 }
 
 // A logo da loja segue as regras das fotos: opcional, JPG ou PNG de até 5 MB, conferida pelos bytes.

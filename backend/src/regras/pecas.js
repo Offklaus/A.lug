@@ -1,5 +1,6 @@
 // Regras das peças do acervo.
-import { ErroDeValidacao, dataCurta, formatarReais, paraCentavos, plural } from '../util.js';
+import { situacaoDoAluguel } from './alugueis.js';
+import { ErroDeValidacao, dataCompleta, dataCurta, formatarReais, paraCentavos, plural } from '../util.js';
 
 export const CATEGORIAS = ['Vestido', 'Terno', 'Blazer', 'Saia', 'Macacão', 'Acessório'];
 export const OCASIOES = ['Casamento', 'Formatura', 'Festa', 'Trabalho', 'Dia a dia'];
@@ -90,8 +91,9 @@ export function situacaoDaPeca(alugueis, hoje) {
 // Peça disponível ou alugada no prazo pode receber um aluguel novo nos dias livres (uma peça
 // alugada hoje pode ser reservada para depois da devolução). Peça com devolução atrasada não:
 // só volta a ser alugada depois que a devolução for registrada.
+// Editar vale em qualquer situação: mudar a diária só vale para aluguéis novos.
 export function acoesDaPeca(situacao) {
-  return { alugar: situacao.codigo !== 'atrasada' };
+  return { alugar: situacao.codigo !== 'atrasada', editar: true };
 }
 
 // codigos: a situação de cada peça. "Alugadas" é tudo o que está fora da loja, inclusive as atrasadas.
@@ -140,4 +142,78 @@ export function fichaDaPeca({ tamanho, tecido, cor, valorDiariaCentavos, caucaoC
     detalhes: [`Tamanho ${tamanho}`, tecido, cor].filter(Boolean).join(' · '),
     precos: `${diaria} · ${caucaoCentavos > 0 ? `caução ${formatarReais(caucaoCentavos)}` : 'sem caução'}`
   };
+}
+
+// Ficha completa do detalhe: só o que foi preenchido, na ordem da tela. As características vão à parte.
+const CAMPOS_DA_FICHA = [
+  ['categoria', 'Categoria'],
+  ['ocasiao', 'Ocasião'],
+  ['tamanho', 'Tamanho'],
+  ['cor', 'Cor'],
+  ['tecido', 'Tecido'],
+  ['cuidados', 'Cuidados']
+];
+
+export function detalhesDaPeca(peca) {
+  return CAMPOS_DA_FICHA.filter(([campo]) => peca[campo]).map(([campo, rotulo]) => ({ rotulo, valor: peca[campo] }));
+}
+
+export function alugueisDaPecaVazio(quantidade) {
+  return quantidade > 0 ? null : 'Esta peça ainda não foi alugada.';
+}
+
+// criadaEm e alteradaEm: datas AAAA-MM-DD no fuso da loja; alteradaEm é null se a peça nunca mudou.
+export function datasDaPeca({ criadaEm, alteradaEm }) {
+  const cadastro = `Cadastrada em ${dataCompleta(criadaEm)}`;
+  return alteradaEm ? `${cadastro} · última alteração em ${dataCompleta(alteradaEm)}` : cadastro;
+}
+
+// Valor em centavos no formato dos campos de dinheiro ("1.234,56"), que validarPeca aceita de volta.
+// Zero fica em branco: a caução em branco é "sem caução".
+export function valorParaCampo(centavos) {
+  return centavos > 0 ? formatarReais(centavos).replace('R$ ', '') : '';
+}
+
+// Como cada tipo de aluguel que impede a exclusão aparece no motivo.
+const DESCRICAO_DO_BLOQUEIO = {
+  agendado: ['aluguel agendado', 'aluguéis agendados'],
+  em_andamento: ['aluguel em andamento', 'aluguéis em andamento'],
+  atrasado: ['aluguel atrasado', 'aluguéis atrasados']
+};
+
+// alugueis: os da peça, sem os cancelados ({ id, dataRetirada, dataDevolucao, status, devolvidoEm, cliente }).
+// Só sai do acervo a peça sem aluguel ativo (em andamento ou atrasado) nem agendado; os devolvidos
+// continuam no histórico dos clientes. Devolve o título e o texto do diálogo, prontos.
+export function podeExcluirPeca({ nome, alugueis }, hoje) {
+  const bloqueios = alugueis
+    .filter((aluguel) => aluguel.status === 'ativo')
+    .sort((a, b) => a.dataRetirada.localeCompare(b.dataRetirada))
+    .map((aluguel) => ({
+      id: aluguel.id,
+      periodo: `${dataCurta(aluguel.dataRetirada)} a ${dataCurta(aluguel.dataDevolucao)}`,
+      cliente: aluguel.cliente,
+      situacao: situacaoDoAluguel(aluguel, hoje)
+    }));
+
+  if (bloqueios.length > 0) {
+    const codigos = new Set(bloqueios.map((bloqueio) => bloqueio.situacao.codigo));
+    const [um, varios] = codigos.size === 1 ? DESCRICAO_DO_BLOQUEIO[[...codigos][0]] : ['aluguel ativo ou agendado', 'aluguéis ativos ou agendados'];
+    const lista = bloqueios.map((bloqueio) => `${bloqueio.periodo} · ${bloqueio.cliente}`).join('; ');
+    return {
+      pode: false,
+      titulo: 'Essa peça ainda não pode ser excluída',
+      texto: `Ela tem ${plural(bloqueios.length, um, varios)}: ${lista}. Cancele ou conclua os aluguéis ativos e agendados antes de excluir.`,
+      bloqueios
+    };
+  }
+
+  const devolvidos = alugueis.filter((aluguel) => aluguel.status === 'devolvido').length;
+  let historico = '';
+  if (devolvidos === 1) historico = ' O aluguel já devolvido continua no histórico do cliente.';
+  if (devolvidos > 1) historico = ` Os ${devolvidos} aluguéis já devolvidos continuam no histórico dos clientes.`;
+  return { pode: true, titulo: `Excluir ${nome}?`, texto: `A peça sai do acervo e não pode mais ser alugada.${historico}`, bloqueios: [] };
+}
+
+export function textoDaPecaExcluida(nome) {
+  return `${nome} não aparece mais no acervo.`;
 }

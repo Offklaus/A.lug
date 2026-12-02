@@ -60,6 +60,17 @@ const ICONES = {
   certo: { caixa: '0 0 14 14', desenho: <path d="M3 7.5 6 10l5-6" /> },
   fechar: { caixa: '0 0 16 16', desenho: <path d="M4 4l8 8M12 4l-8 8" /> },
   lua: { caixa: '0 0 20 20', desenho: <path d="M16.5 12.4A6.8 6.8 0 0 1 7.6 3.5a6.8 6.8 0 1 0 8.9 8.9z" /> },
+  loja: {
+    caixa: '0 0 20 20',
+    desenho: (
+      <>
+        <path d="M3.5 8 5 3.5h10L16.5 8" />
+        <path d="M3.5 8h13v1.2a2.2 2.2 0 0 1-4.3 0 2.2 2.2 0 0 1-4.4 0 2.2 2.2 0 0 1-4.3 0z" />
+        <path d="M4.8 11v6h10.4v-6" />
+        <path d="M8.5 17v-3.5h3V17" />
+      </>
+    )
+  },
   anterior: { caixa: '0 0 16 16', desenho: <path d="M10 3 5 8l5 5" /> },
   proximo: { caixa: '0 0 16 16', desenho: <path d="m6 3 5 5-5 5" /> }
 };

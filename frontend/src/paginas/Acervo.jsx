@@ -8,9 +8,14 @@ import { useApi, useBuscaNoEndereco, useParametros, useTitulo } from '../ganchos
 function CartaoDaPeca({ peca }) {
   return (
     <article className="peca">
-      <Foto url={peca.capa} alt={`Foto de ${peca.nome}`} comTexto />
+      {/* A foto também abre o detalhe; o link que conta para o teclado e o leitor de tela é o do nome. */}
+      <Link to={`/pecas/${peca.id}`} tabIndex={-1} aria-hidden="true" className="peca__foto">
+        <Foto url={peca.capa} alt="" comTexto />
+      </Link>
       <div className="peca__textos">
-        <h2 className="peca__nome">{peca.nome}</h2>
+        <h2 className="peca__nome">
+          <Link to={`/pecas/${peca.id}`}>{peca.nome}</Link>
+        </h2>
         <p className="legenda numeros">{peca.ficha.resumo}</p>
         <div className="peca__rodape">
           <span className={`situacao situacao--${peca.situacao.codigo}`}>

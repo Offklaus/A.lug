@@ -1,7 +1,7 @@
 // Regras das lojas: o cadastro, a loja inicial e para onde a pessoa vai depois do login.
-import { cpfValido } from './clientes.js';
+import { cpfValido, formatarTelefone, mascararCpf } from './clientes.js';
 import { validarLogo } from './fotos.js';
-import { ErroDeValidacao, soDigitos, validarJuntos } from '../util.js';
+import { ErroDeValidacao, mesPorExtenso, soDigitos, validarJuntos } from '../util.js';
 
 export const UFS = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'];
 
@@ -88,6 +88,47 @@ function validarDados(dados) {
 export function validarLoja(dados = {}) {
   const [loja, logo] = validarJuntos(() => validarDados(dados ?? {}), () => validarLogo(dados?.logo));
   return { ...loja, logo };
+}
+
+function formatarCnpj(digitos) {
+  return `${digitos.slice(0, 2)}.${digitos.slice(2, 5)}.${digitos.slice(5, 8)}/${digitos.slice(8, 12)}-${digitos.slice(12)}`;
+}
+
+// Os dados guardados da loja (como validarLoja os deixa) no formato de digitar, para Minha loja.
+// O CPF não sai inteiro (princípio V): o campo vem em branco e documento traz só o mascarado; sem
+// o campo documento no pedido, o que está guardado continua.
+export function formularioDaLoja(loja) {
+  let campoDoDocumento = '';
+  let documento = null;
+  if (loja.documento?.length === 14) {
+    campoDoDocumento = formatarCnpj(loja.documento);
+    documento = { texto: `CNPJ ${campoDoDocumento}`, mascarado: false };
+  } else if (loja.documento?.length === 11) {
+    documento = { texto: `CPF ${mascararCpf(loja.documento)}`, mascarado: true };
+  }
+  return {
+    formulario: {
+      nome: loja.nome,
+      razaoSocial: loja.razaoSocial ?? '',
+      documento: campoDoDocumento,
+      whatsapp: loja.whatsapp ? formatarTelefone(loja.whatsapp) : '',
+      email: loja.email ?? '',
+      instagram: loja.instagram ? `@${loja.instagram}` : '',
+      cep: loja.cep ? `${loja.cep.slice(0, 5)}-${loja.cep.slice(5)}` : '',
+      rua: loja.rua ?? '',
+      numero: loja.numero ?? '',
+      complemento: loja.complemento ?? '',
+      bairro: loja.bairro ?? '',
+      cidade: loja.cidade ?? '',
+      uf: loja.uf ?? ''
+    },
+    documento
+  };
+}
+
+// dataCivil: AAAA-MM-DD do cadastro da loja, no fuso da loja.
+export function textoDesde(dataCivil) {
+  return `Na A.lug desde ${mesPorExtenso(dataCivil.slice(0, 7))} de ${dataCivil.slice(0, 4)}`;
 }
 
 // A loja inicial (os dados de antes das várias lojas) fica com quem entrar com o e-mail configurado

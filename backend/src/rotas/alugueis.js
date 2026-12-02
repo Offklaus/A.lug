@@ -99,7 +99,7 @@ async function validarPedido(executor, corpo, dia, { lojaId, comCliente, travarP
 
   // FOR UPDATE: dois pedidos para a mesma peça esperam um pelo outro.
   const { rows: pecas } = await executor.query(
-    `SELECT * FROM pecas WHERE id = $1 AND loja_id = $2${travarPeca ? ' FOR UPDATE' : ''}`,
+    `SELECT * FROM pecas WHERE id = $1 AND loja_id = $2 AND excluida_em IS NULL${travarPeca ? ' FOR UPDATE' : ''}`,
     [pecaId, lojaId]
   );
   if (pecas.length === 0) throw new ErroDeValidacao({ pecaId: 'Essa peça não existe.' });
@@ -182,7 +182,7 @@ export function rotasDeAlugueis({ pool, hoje }) {
       let reservasDaPeca = [];
       if (parametro('peca')) {
         const pecaId = idPositivo(parametro('peca'));
-        const { rows } = pecaId ? await db.query(`${SELECT_DE_PECAS} WHERE p.id = $1 AND p.loja_id = $2`, [pecaId, lojaId]) : { rows: [] };
+        const { rows } = pecaId ? await db.query(`${SELECT_DE_PECAS} WHERE p.id = $1 AND p.loja_id = $2 AND p.excluida_em IS NULL`, [pecaId, lojaId]) : { rows: [] };
         if (rows.length === 0) throw new ErroDeValidacao({ peca: 'Essa peça não foi encontrada. Escolha outra.' });
         pecaEscolhida = apresentarPeca(rows[0]);
         const { rows: linhas } = await db.query(

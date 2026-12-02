@@ -21,15 +21,21 @@ import {
 import {
   acervoVazio,
   acoesDaPeca,
+  alugueisDaPecaVazio,
   contagemDoAcervo,
+  datasDaPeca,
+  detalhesDaPeca,
   fichaDaPeca,
   filtrosDoAcervo,
   pecaPassaNoFiltro,
+  podeExcluirPeca,
   resumoDoAcervo,
+  textoDaPecaExcluida,
   situacaoDaPeca,
-  validarPeca
+  validarPeca,
+  valorParaCampo
 } from '../src/regras/pecas.js';
-import { FOTOS_POR_PECA, TAMANHO_MAXIMO_DA_FOTO, validarFotos } from '../src/regras/fotos.js';
+import { FOTOS_POR_PECA, TAMANHO_MAXIMO_DA_FOTO, planejarFotos, validarFotos } from '../src/regras/fotos.js';
 import {
   combinaComBusca,
   contagemDosClientes,
@@ -68,7 +74,7 @@ import {
   validarPeriodo
 } from '../src/regras/alugueis.js';
 import { mesDoCalendario, montarCalendario, proximaSelecao } from '../src/regras/calendario.js';
-import { assumeLojaInicial, cnpjValido, destinoDepoisDoLogin, validarLoja } from '../src/regras/lojas.js';
+import { assumeLojaInicial, cnpjValido, destinoDepoisDoLogin, formularioDaLoja, textoDesde, validarLoja } from '../src/regras/lojas.js';
 import { DIAS_SEM_USO_PARA_EXPIRAR, novaExpiracao, sessaoExpirada } from '../src/regras/sessao.js';
 
 function camposDoErro(fn) {
@@ -428,9 +434,15 @@ describe('textos e ações do acervo', () => {
 
   test('peça disponível ou alugada no prazo pode ser alugada em dias livres; atrasada não', () => {
     for (const codigo of ['disponivel', 'alugada']) {
-      assert.deepEqual(acoesDaPeca({ codigo }), { alugar: true }, codigo);
+      assert.equal(acoesDaPeca({ codigo }).alugar, true, codigo);
     }
-    assert.deepEqual(acoesDaPeca({ codigo: 'atrasada' }), { alugar: false }, 'só volta a alugar depois da devolução');
+    assert.equal(acoesDaPeca({ codigo: 'atrasada' }).alugar, false, 'só volta a alugar depois da devolução');
+  });
+
+  test('a peça pode ser editada em qualquer situação', () => {
+    for (const codigo of ['disponivel', 'alugada', 'atrasada']) {
+      assert.equal(acoesDaPeca({ codigo }).editar, true, codigo);
+    }
   });
 
   test('contagem do acervo: Alugadas inclui as atrasadas', () => {
@@ -755,5 +767,144 @@ describe('loja inicial', () => {
       assert.equal(assumeLojaInicial({ email: 'dona@exemplo.com', emailDaPrimeiraLoja }), false);
     }
     assert.equal(assumeLojaInicial({ email: '', emailDaPrimeiraLoja: '' }), false);
+  });
+});
+
+describe('detalhe e edição da peça', () => {
+  const peca = {
+    categoria: 'Vestido', ocasiao: 'Casamento', tamanho: 'M', cor: 'Azul serenata', tecido: null,
+    cuidados: 'Lavagem a seco.', caracteristicas: ['Com forro']
+  };
+
+  test('a ficha completa traz só os campos preenchidos, na ordem da tela', () => {
+    assert.deepEqual(detalhesDaPeca(peca), [
+      { rotulo: 'Categoria', valor: 'Vestido' },
+      { rotulo: 'Ocasião', valor: 'Casamento' },
+      { rotulo: 'Tamanho', valor: 'M' },
+      { rotulo: 'Cor', valor: 'Azul serenata' },
+      { rotulo: 'Cuidados', valor: 'Lavagem a seco.' }
+    ]);
+  });
+
+  test('as datas da peça dizem quando foi cadastrada e, se foi, quando mudou', () => {
+    assert.equal(datasDaPeca({ criadaEm: '2026-11-10', alteradaEm: '2026-11-28' }), 'Cadastrada em 10/11/2026 · última alteração em 28/11/2026');
+    assert.equal(datasDaPeca({ criadaEm: '2026-11-10', alteradaEm: null }), 'Cadastrada em 10/11/2026');
+  });
+
+  test('os valores vão para o formulário de edição no formato que o cadastro aceita', () => {
+    assert.equal(valorParaCampo(18000), '180,00');
+    assert.equal(valorParaCampo(123456), '1.234,56');
+    assert.equal(valorParaCampo(0), '', 'caução zero fica em branco');
+  });
+
+  test('a lista de aluguéis da peça vazia vem com o texto pronto', () => {
+    assert.equal(alugueisDaPecaVazio(0), 'Esta peça ainda não foi alugada.');
+    assert.equal(alugueisDaPecaVazio(2), null);
+  });
+});
+
+describe('edição das fotos', () => {
+  const jpeg = () => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(10)]).toString('base64');
+
+  test('a lista final diz o que manter, em que ordem, o que apagar e o que inserir', () => {
+    const plano = planejarFotos([11, 12, 13], [{ id: 13 }, { conteudo: jpeg() }, { id: '11' }]);
+    assert.deepEqual(plano.manter, [{ id: 13, ordem: 1 }, { id: 11, ordem: 3 }]);
+    assert.deepEqual(plano.apagar, [12]);
+    assert.deepEqual(plano.inserir.map((foto) => [foto.ordem, foto.tipo]), [[2, 'image/jpeg']]);
+  });
+
+  test('sem a lista de fotos, as fotos não mudam; com a lista vazia, todas saem', () => {
+    assert.equal(planejarFotos([11, 12], undefined), null);
+    assert.deepEqual(planejarFotos([11, 12], []), { manter: [], apagar: [11, 12], inserir: [] });
+  });
+
+  test('recusa foto de outra peça, foto repetida, arquivo que não é imagem e mais de 5 fotos', () => {
+    const pdf = Buffer.from('%PDF-1.7 qualquer coisa').toString('base64');
+    assert.equal(camposDoErro(() => planejarFotos([11], [{ id: 99 }])).fotos, 'A foto 1 não é desta peça.');
+    assert.equal(camposDoErro(() => planejarFotos([11], [{ id: 11 }, { id: 11 }])).fotos, 'A foto 2 repete uma foto da lista.');
+    assert.equal(camposDoErro(() => planejarFotos([11], [{ id: 11 }, { conteudo: pdf }])).fotos, 'A foto 2 não é JPG nem PNG.');
+    assert.equal(camposDoErro(() => planejarFotos([], Array.from({ length: 6 }, () => ({ conteudo: jpeg() })))).fotos, `Envie no máximo ${FOTOS_POR_PECA} fotos.`);
+    assert.equal(camposDoErro(() => planejarFotos([11], 'não é lista')).fotos, 'Envie as fotos como uma lista.');
+  });
+});
+
+describe('exclusão da peça', () => {
+  const DIA = '2026-12-01';
+  const aluguel = (dataRetirada, dataDevolucao, status, cliente = 'Joana Prado') => ({
+    id: Number(dataRetirada.replaceAll('-', '')), dataRetirada, dataDevolucao, status, devolvidoEm: status === 'devolvido' ? dataDevolucao : null, cliente
+  });
+  const devolvido = (inicio, fim) => aluguel(inicio, fim, 'devolvido');
+
+  test('sem aluguel ativo nem agendado, pode excluir; os devolvidos continuam no histórico', () => {
+    const resposta = podeExcluirPeca({
+      nome: 'Vestido longo Serena',
+      alugueis: [devolvido('2026-11-10', '2026-11-12'), devolvido('2026-10-02', '2026-10-04'), aluguel('2026-12-20', '2026-12-22', 'cancelado')]
+    }, DIA);
+    assert.deepEqual(resposta, {
+      pode: true,
+      titulo: 'Excluir Vestido longo Serena?',
+      texto: 'A peça sai do acervo e não pode mais ser alugada. Os 2 aluguéis já devolvidos continuam no histórico dos clientes.',
+      bloqueios: []
+    });
+    assert.equal(
+      podeExcluirPeca({ nome: 'Saia Rosé', alugueis: [devolvido('2026-11-10', '2026-11-12')] }, DIA).texto,
+      'A peça sai do acervo e não pode mais ser alugada. O aluguel já devolvido continua no histórico do cliente.'
+    );
+    assert.equal(podeExcluirPeca({ nome: 'Saia Rosé', alugueis: [] }, DIA).texto, 'A peça sai do acervo e não pode mais ser alugada.');
+  });
+
+  test('aluguel agendado, em andamento ou atrasado impede a exclusão e aparece no motivo', () => {
+    const agendado = podeExcluirPeca({ nome: 'Vestido longo Serena', alugueis: [aluguel('2026-12-13', '2026-12-16', 'ativo'), devolvido('2026-11-10', '2026-11-12')] }, DIA);
+    assert.equal(agendado.pode, false);
+    assert.equal(agendado.titulo, 'Essa peça ainda não pode ser excluída');
+    assert.equal(agendado.texto, 'Ela tem 1 aluguel agendado: 13/12 a 16/12 · Joana Prado. Cancele ou conclua os aluguéis ativos e agendados antes de excluir.');
+    assert.deepEqual(agendado.bloqueios.map((b) => [b.periodo, b.cliente, b.situacao.codigo]), [['13/12 a 16/12', 'Joana Prado', 'agendado']]);
+
+    assert.match(podeExcluirPeca({ nome: 'X', alugueis: [aluguel('2026-11-28', '2026-12-03', 'ativo')] }, DIA).texto, /^Ela tem 1 aluguel em andamento: 28\/11 a 03\/12/);
+    assert.match(podeExcluirPeca({ nome: 'X', alugueis: [aluguel('2026-11-20', '2026-11-25', 'ativo')] }, DIA).texto, /^Ela tem 1 aluguel atrasado: 20\/11 a 25\/11/);
+
+    const varios = podeExcluirPeca({
+      nome: 'X',
+      alugueis: [aluguel('2026-12-13', '2026-12-16', 'ativo', 'Clara Menezes'), aluguel('2026-11-28', '2026-12-03', 'ativo')]
+    }, DIA);
+    assert.equal(varios.texto, 'Ela tem 2 aluguéis ativos ou agendados: 28/11 a 03/12 · Joana Prado; 13/12 a 16/12 · Clara Menezes. Cancele ou conclua os aluguéis ativos e agendados antes de excluir.');
+  });
+
+  test('depois de excluída, a mensagem diz que a peça saiu do acervo', () => {
+    assert.equal(textoDaPecaExcluida('Vestido longo Serena'), 'Vestido longo Serena não aparece mais no acervo.');
+  });
+});
+
+describe('Minha loja', () => {
+  const guardada = {
+    nome: 'Ateliê Malva', razaoSocial: null, documento: null, whatsapp: '11987654321', email: 'contato@ateliemalva.com.br',
+    instagram: 'ateliemalva', cep: '01310100', rua: 'Avenida Paulista', numero: '1000', complemento: null,
+    bairro: 'Bela Vista', cidade: 'São Paulo', uf: 'SP'
+  };
+
+  test('os dados guardados vão para o formulário no formato de digitar', () => {
+    assert.deepEqual(formularioDaLoja(guardada), {
+      formulario: {
+        nome: 'Ateliê Malva', razaoSocial: '', documento: '', whatsapp: '(11) 98765-4321', email: 'contato@ateliemalva.com.br',
+        instagram: '@ateliemalva', cep: '01310-100', rua: 'Avenida Paulista', numero: '1000', complemento: '',
+        bairro: 'Bela Vista', cidade: 'São Paulo', uf: 'SP'
+      },
+      documento: null
+    });
+  });
+
+  test('o CNPJ aparece inteiro; o CPF só mascarado, e o campo fica em branco', () => {
+    const comCnpj = formularioDaLoja({ ...guardada, documento: '11222333000181' });
+    assert.equal(comCnpj.formulario.documento, '11.222.333/0001-81');
+    assert.deepEqual(comCnpj.documento, { texto: 'CNPJ 11.222.333/0001-81', mascarado: false });
+
+    const comCpf = formularioDaLoja({ ...guardada, documento: '11144477735' });
+    assert.equal(comCpf.formulario.documento, '');
+    assert.deepEqual(comCpf.documento, { texto: 'CPF •••.444.777-••', mascarado: true });
+    assert.ok(!JSON.stringify(comCpf).includes('11144477735'));
+  });
+
+  test('diz desde quando a loja está na A.lug', () => {
+    assert.equal(textoDesde('2026-11-10'), 'Na A.lug desde novembro de 2026');
   });
 });

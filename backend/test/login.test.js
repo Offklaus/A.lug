@@ -100,7 +100,9 @@ describe('login, sessão e cadastro da loja', { skip: URL_DO_BANCO ? false : MOT
     assert.equal(criada.corpo.mensagem, 'Loja cadastrada. Agora é só cadastrar as roupas.');
 
     const sessao = await chamar('GET', '/sessao');
-    assert.deepEqual(sessao.corpo.loja, { nome: 'Ateliê Malva', iniciais: 'AM', temLogo: true });
+    const { logo, ...semLogo } = sessao.corpo.loja;
+    assert.deepEqual(semLogo, { nome: 'Ateliê Malva', iniciais: 'AM', temLogo: true });
+    assert.match(logo, /^\/api\/loja\/logo\?v=\d+$/);
 
     const acervo = await chamar('GET', '/pecas');
     assert.deepEqual([acervo.status, acervo.corpo.resumo.total], [200, 0]);
@@ -181,5 +183,67 @@ describe('login, sessão e cadastro da loja', { skip: URL_DO_BANCO ? false : MOT
     assert.deepEqual([depois.status, depois.corpo.erro.codigo], [401, 'sem_sessao']);
     // Sair de novo, já sem sessão, não é erro.
     assert.equal((await chamar('POST', '/sessao/sair')).status, 204);
+  });
+
+  test('Minha loja traz os dados prontos para a tela e para o formulário, e a logo da loja', async () => {
+    const login = await entrarComGoogle({ sub: 'g-joana', email: 'joana@exemplo.com', emailVerificado: true, nome: 'Joana Prado' });
+    const chamar = chamador(base, { cookie: login.cookie });
+    const { status, corpo } = await chamar('GET', '/loja');
+    assert.equal(status, 200);
+    assert.deepEqual([corpo.loja.nome, corpo.loja.iniciais], ['Ateliê Malva', 'AM']);
+    assert.match(corpo.loja.logo, /^\/api\/loja\/logo\?v=\d+$/);
+    assert.match(corpo.loja.desde, /^Na A\.lug desde \S+ de \d{4}$/);
+    assert.deepEqual(corpo.conta, { nome: 'Joana Prado', email: 'joana@exemplo.com', iniciais: 'JP' });
+    assert.deepEqual(corpo.formulario, {
+      nome: 'Ateliê Malva', razaoSocial: '', documento: '', whatsapp: '(11) 98765-4321', email: 'contato@ateliemalva.com.br',
+      instagram: '', cep: '01310-100', rua: 'Avenida Paulista', numero: '1000', complemento: '', bairro: 'Bela Vista', cidade: 'São Paulo', uf: 'SP'
+    });
+    assert.equal(corpo.documento, null);
+
+    const imagem = await fetch(new URL(corpo.loja.logo, base), { headers: { cookie: login.cookie } });
+    assert.equal(imagem.headers.get('content-type'), 'image/png');
+    assert.deepEqual(Buffer.from(await imagem.arrayBuffer()), Buffer.from(PNG, 'base64'));
+  });
+
+  test('salva os dados da loja; sem o campo documento, o CPF guardado continua, sempre mascarado', async () => {
+    const login = await entrarComGoogle({ sub: 'g-joana', email: 'joana@exemplo.com', emailVerificado: true, nome: 'Joana Prado' });
+    const chamar = chamador(base, { cookie: login.cookie });
+    const { corpo: antes } = await chamar('GET', '/loja');
+
+    const salvo = await chamar('PUT', '/loja', { ...antes.formulario, whatsapp: '(11) 91234-5678', documento: '111.444.777-35' });
+    assert.deepEqual([salvo.status, salvo.corpo.mensagem], [200, 'Dados da loja salvos.']);
+
+    const { documento: _semDocumento, ...semDocumento } = (await chamar('GET', '/loja')).corpo.formulario;
+    assert.equal((await chamar('PUT', '/loja', { ...semDocumento, nome: 'Ateliê Malva Rosa' })).status, 200);
+
+    const { corpo: depois } = await chamar('GET', '/loja');
+    assert.deepEqual([depois.formulario.whatsapp, depois.formulario.nome, depois.formulario.documento], ['(11) 91234-5678', 'Ateliê Malva Rosa', '']);
+    assert.deepEqual(depois.documento, { texto: 'CPF •••.444.777-••', mascarado: true });
+    assert.ok(depois.loja.logo, 'sem o campo logo, a logo continua');
+    assert.ok(!JSON.stringify(depois).includes('11144477735') && !JSON.stringify(depois).includes('444.777-35'), 'o CPF não sai inteiro');
+    assert.equal((await chamar('GET', '/sessao')).corpo.loja.nome, 'Ateliê Malva Rosa');
+  });
+
+  test('tirar a logo: a loja fica sem logo e o endereço dela dá 404; dados inválidos voltam 422 sem mudar nada', async () => {
+    const login = await entrarComGoogle({ sub: 'g-joana', email: 'joana@exemplo.com', emailVerificado: true, nome: 'Joana Prado' });
+    const chamar = chamador(base, { cookie: login.cookie });
+    const { corpo: antes } = await chamar('GET', '/loja');
+
+    assert.equal((await chamar('PUT', '/loja', { ...antes.formulario, logo: null })).status, 200);
+    const { corpo: semLogo } = await chamar('GET', '/loja');
+    assert.equal(semLogo.loja.logo, null);
+    assert.equal((await chamar('GET', '/sessao')).corpo.loja.temLogo, false);
+    assert.equal((await fetch(`${base}/loja/logo`, { headers: { cookie: login.cookie } })).status, 404);
+
+    const invalido = await chamar('PUT', '/loja', { ...semLogo.formulario, uf: 'XX', logo: { conteudo: Buffer.from('%PDF').toString('base64') } });
+    assert.equal(invalido.status, 422);
+    assert.deepEqual(Object.keys(invalido.corpo.erro.campos).sort(), ['logo', 'uf']);
+    assert.equal((await chamar('GET', '/loja')).corpo.formulario.uf, 'SP');
+  });
+
+  test('conta sem loja não abre Minha loja', async () => {
+    const login = await entrarComGoogle({ sub: 'g-sem-loja', email: 'sem.loja@exemplo.com', emailVerificado: true, nome: 'Sem Loja' });
+    const { status, corpo } = await chamador(base, { cookie: login.cookie })('GET', '/loja');
+    assert.deepEqual([status, corpo.erro.codigo], [403, 'sem_loja']);
   });
 });

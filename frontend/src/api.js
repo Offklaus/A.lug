@@ -7,6 +7,8 @@ export class ErroDaApi extends Error {
     this.status = status;
     this.codigo = erro?.codigo ?? 'desconhecido';
     this.campos = erro?.campos ?? {};
+    // O resto do que a API mandou junto com o erro (por exemplo, o título e os aluguéis de um 409).
+    this.dados = erro ?? {};
   }
 }
 

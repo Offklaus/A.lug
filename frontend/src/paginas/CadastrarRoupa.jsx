@@ -5,13 +5,11 @@ import { flushSync } from 'react-dom';
 import { Link } from 'react-router';
 
 import { ErroDaApi, api, arquivoEmBase64, mensagemGeral } from '../api.js';
-import { AvisoDeErro, AvisoDeSucesso, CampoDeTexto, Icone } from '../componentes/base.jsx';
+import { AvisoDeErro, AvisoDeSucesso, Icone } from '../componentes/base.jsx';
+import { CAMPOS_DA_ROUPA, CamposDaRoupa, useCamposDaRoupa } from '../componentes/CamposDaRoupa.jsx';
 import { useApi, useTitulo } from '../ganchos.js';
 
-const CAMPOS_DA_TELA = ['nome', 'categoria', 'ocasiao', 'tamanho', 'cor', 'tecido', 'caracteristicas', 'cuidados', 'valorDiaria', 'caucao', 'fotos'];
-const VAZIO = { nome: '', categoria: '', ocasiao: '', cor: '', tecido: '', cuidados: '', valorDiaria: '', caucao: '' };
-
-
+const CAMPOS_DA_TELA = [...CAMPOS_DA_ROUPA, 'fotos'];
 // Prévia das fotos escolhidas. Tipo, tamanho e quantidade quem confere é a API.
 function AreaDeFotos({ fotos, texto, tipos, erro, aoAdicionar, aoRemover, entrada }) {
   const [arrastando, setArrastando] = useState(false);
@@ -74,14 +72,9 @@ function AreaDeFotos({ fotos, texto, tipos, erro, aoAdicionar, aoRemover, entrad
 export function CadastrarRoupa() {
   useTitulo('Cadastrar roupa');
   const opcoes = useApi('/pecas/opcoes');
+  const roupa = useCamposDaRoupa();
 
-  const [campos, setCampos] = useState(VAZIO);
-  const [tamanho, setTamanho] = useState(null);
-  const [extras, setExtras] = useState([]);
-  const [marcadas, setMarcadas] = useState([]);
-  const [novaCaracteristica, setNovaCaracteristica] = useState('');
   const [fotos, setFotos] = useState([]);
-  const [erros, setErros] = useState({});
   const [mensagem, setMensagem] = useState(null); // { tipo: 'sucesso' | 'erro', texto }
   const [salvando, setSalvando] = useState(false);
 
@@ -96,49 +89,12 @@ export function CadastrarRoupa() {
   }, [fotos]);
   useEffect(() => () => fotosAtuais.current.forEach((foto) => URL.revokeObjectURL(foto.url)), []);
 
-  const sugeridas = opcoes.dados?.caracteristicasSugeridas ?? [];
-  const lista = [...sugeridas, ...extras];
-  const categoria = campos.categoria || opcoes.dados?.categorias[0] || '';
-
-  function limparErro(nome) {
-    setErros((atuais) => {
-      if (!atuais[nome]) return atuais;
-      const { [nome]: _removido, ...resto } = atuais;
-      return resto;
-    });
-  }
-
-  const mudar = (nome) => (valor) => {
-    setCampos((atuais) => ({ ...atuais, [nome]: valor }));
-    limparErro(nome);
-  };
-
-  function escolherTamanho(valor) {
-    setTamanho(valor);
-    limparErro('tamanho');
-  }
-
-  function alternarCaracteristica(nome) {
-    setMarcadas((atuais) => (atuais.includes(nome) ? atuais.filter((c) => c !== nome) : [...atuais, nome]));
-    limparErro('caracteristicas');
-  }
-
-  function adicionarCaracteristica() {
-    const nome = novaCaracteristica.trim();
-    if (!nome) return;
-    const existente = lista.find((c) => c.toLowerCase() === nome.toLowerCase());
-    if (!existente) setExtras((atuais) => [...atuais, nome]);
-    const escolhida = existente ?? nome;
-    setMarcadas((atuais) => (atuais.includes(escolhida) ? atuais : [...atuais, escolhida]));
-    setNovaCaracteristica('');
-  }
-
   function adicionarFotos(arquivos) {
     // O fieldset travado não segura fotos soltas na área de arrastar: durante o envio, elas ficam de fora.
     if (salvando) return;
     const novas = Array.from(arquivos, (arquivo) => ({ arquivo, url: URL.createObjectURL(arquivo) }));
     setFotos((atuais) => [...atuais, ...novas]);
-    limparErro('fotos');
+    roupa.limparErro('fotos');
   }
 
   function removerFoto(indice) {
@@ -149,13 +105,8 @@ export function CadastrarRoupa() {
 
   function recomecar() {
     fotos.forEach((foto) => URL.revokeObjectURL(foto.url));
-    setCampos(VAZIO);
-    setTamanho(null);
-    setExtras([]);
-    setMarcadas([]);
-    setNovaCaracteristica('');
+    roupa.recomecar();
     setFotos([]);
-    setErros({});
   }
 
   async function salvar(evento) {
@@ -165,19 +116,19 @@ export function CadastrarRoupa() {
     setMensagem(null);
     try {
       const fotosEmTexto = await Promise.all(fotos.map(async (foto) => ({ conteudo: await arquivoEmBase64(foto.arquivo) })));
-      const resposta = await api('/pecas', {
-        metodo: 'POST',
-        corpo: { ...campos, categoria, tamanho, caracteristicas: marcadas, fotos: fotosEmTexto }
-      });
+      const resposta = await api('/pecas', { metodo: 'POST', corpo: { ...roupa.corpo(opcoes.dados), fotos: fotosEmTexto } });
       flushSync(() => {
         recomecar();
+        setSalvando(false);
         setMensagem({ tipo: 'sucesso', texto: resposta.mensagem });
       });
       avisoDeSucesso.current?.focus();
     } catch (erro) {
       if (erro instanceof ErroDaApi && Object.keys(erro.campos).length > 0) {
+        // O formulário destrava antes do foco: um campo dentro de um fieldset travado não recebe foco.
         flushSync(() => {
-          setErros(erro.campos);
+          setSalvando(false);
+          roupa.setErros(erro.campos);
           setMensagem({ tipo: 'erro', texto: mensagemGeral(erro, CAMPOS_DA_TELA) });
         });
         formulario.current?.querySelector('[aria-invalid="true"]')?.focus();
@@ -188,8 +139,6 @@ export function CadastrarRoupa() {
       setSalvando(false);
     }
   }
-
-  const totalMarcadas = marcadas.length;
 
   return (
     <main className="conteudo">
@@ -210,109 +159,14 @@ export function CadastrarRoupa() {
             fotos={fotos}
             texto={opcoes.dados?.fotos.texto}
             tipos={opcoes.dados?.fotos.tipos.join(', ') ?? 'image/png, image/jpeg'}
-            erro={erros.fotos}
+            erro={roupa.erros.fotos}
             aoAdicionar={adicionarFotos}
             aoRemover={removerFoto}
             entrada={entradaDeFotos}
           />
 
           <div className="coluna-formulario formulario">
-            <CampoDeTexto id="nome" rotulo="Nome da peça" erro={erros.nome} valor={campos.nome} aoMudar={mudar('nome')} maxLength={120} placeholder="Ex.: Vestido longo Serena" autoComplete="off" />
-
-            <div className="grupo">
-              <CampoDeTexto id="categoria" como="select" rotulo="Categoria" erro={erros.categoria} valor={categoria} aoMudar={mudar('categoria')}>
-                {(opcoes.dados?.categorias ?? []).map((item) => (
-                  <option key={item} value={item}>{item}</option>
-                ))}
-              </CampoDeTexto>
-              <CampoDeTexto id="ocasiao" como="select" rotulo="Ocasião" erro={erros.ocasiao} valor={campos.ocasiao} aoMudar={mudar('ocasiao')}>
-                <option value="">Sem ocasião definida</option>
-                {(opcoes.dados?.ocasioes ?? []).map((item) => (
-                  <option key={item} value={item}>{item}</option>
-                ))}
-              </CampoDeTexto>
-            </div>
-
-            <div className="campo">
-              <span className="campo__rotulo" id="rotulo-tamanho">Tamanho</span>
-              <div
-                className="chips"
-                role="group"
-                tabIndex={-1}
-                aria-labelledby="rotulo-tamanho"
-                aria-invalid={erros.tamanho ? true : undefined}
-                aria-describedby={erros.tamanho ? 'erro-tamanho' : undefined}
-              >
-                {(opcoes.dados?.tamanhos ?? []).map((item) => (
-                  <button key={item} type="button" className="chip chip--tamanho" aria-pressed={item === tamanho} onClick={() => escolherTamanho(item)}>
-                    {item}
-                  </button>
-                ))}
-              </div>
-              {erros.tamanho && <p className="campo__erro" id="erro-tamanho">{erros.tamanho}</p>}
-            </div>
-
-            <div className="grupo">
-              <CampoDeTexto id="cor" rotulo="Cor" erro={erros.cor} valor={campos.cor} aoMudar={mudar('cor')} maxLength={60} placeholder="Ex.: Azul serenata" />
-              <CampoDeTexto id="tecido" rotulo="Tecido" erro={erros.tecido} valor={campos.tecido} aoMudar={mudar('tecido')} maxLength={60} placeholder="Ex.: Crepe de seda" />
-            </div>
-
-            <div className="campo">
-              <div className="caracteristicas__topo">
-                <span className="campo__rotulo" id="rotulo-caracteristicas">Características</span>
-                {/* Exceção decidida: o contador só conta o que está marcado no formulário, antes de ir para a API. */}
-                <span className="legenda" aria-live="polite">
-                  {totalMarcadas === 1 ? '1 selecionada' : `${totalMarcadas} selecionadas`}
-                </span>
-              </div>
-              <div
-                className="chips"
-                role="group"
-                tabIndex={-1}
-                aria-labelledby="rotulo-caracteristicas"
-                aria-invalid={erros.caracteristicas ? true : undefined}
-                aria-describedby={erros.caracteristicas ? 'erro-caracteristicas' : undefined}
-              >
-                {lista.map((nome) => {
-                  const marcada = marcadas.includes(nome);
-                  return (
-                    <button key={nome} type="button" className="chip" aria-pressed={marcada} onClick={() => alternarCaracteristica(nome)}>
-                      {marcada && <Icone nome="certo" tamanho={14} traco={1.6} />}
-                      {nome}
-                    </button>
-                  );
-                })}
-              </div>
-              {erros.caracteristicas && <p className="campo__erro" id="erro-caracteristicas">{erros.caracteristicas}</p>}
-              <div className="nova-caracteristica">
-                <CampoDeTexto
-                  id="nova-caracteristica"
-                  rotulo="Outra característica"
-                  leve
-                  valor={novaCaracteristica}
-                  aoMudar={setNovaCaracteristica}
-                  maxLength={60}
-                  placeholder="Ex.: Cauda removível"
-                  autoComplete="off"
-                  onKeyDown={(evento) => {
-                    if (evento.key === 'Enter') {
-                      evento.preventDefault();
-                      adicionarCaracteristica();
-                    }
-                  }}
-                />
-                <button className="botao botao--secundario" type="button" onClick={adicionarCaracteristica}>
-                  Adicionar
-                </button>
-              </div>
-            </div>
-
-            <CampoDeTexto id="cuidados" como="textarea" rows={2} rotulo="Cuidados com a peça" erro={erros.cuidados} valor={campos.cuidados} aoMudar={mudar('cuidados')} maxLength={500} />
-
-            <div className="grupo">
-              <CampoDeTexto id="diaria" rotulo="Valor da diária" prefixo="R$" erro={erros.valorDiaria} valor={campos.valorDiaria} aoMudar={mudar('valorDiaria')} inputMode="decimal" placeholder="0,00" autoComplete="off" />
-              <CampoDeTexto id="caucao" rotulo="Caução" prefixo="R$" erro={erros.caucao} valor={campos.caucao} aoMudar={mudar('caucao')} inputMode="decimal" placeholder="0,00" autoComplete="off" />
-            </div>
+            <CamposDaRoupa opcoes={opcoes.dados} roupa={roupa} />
 
             {mensagem?.tipo === 'sucesso' && (
               <AvisoDeSucesso mensagem={mensagem.texto} ref={avisoDeSucesso}>

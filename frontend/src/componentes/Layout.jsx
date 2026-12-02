@@ -7,11 +7,12 @@ import { useSessao } from '../sessao.jsx';
 import { Icone } from './base.jsx';
 import { BotaoSair, Conta } from './Conta.jsx';
 
-// Cada item marca a sua seção, inclusive as telas de dentro dela.
+// Cada item marca a sua seção, inclusive as telas de dentro dela (telas exatas e começos de endereço).
 const ITENS_DO_MENU = [
-  { para: '/', rotulo: 'Acervo', icone: 'cabide', traco: 3, telas: ['/', '/cadastrar-roupa'] },
+  { para: '/', rotulo: 'Acervo', icone: 'cabide', traco: 3, telas: ['/', '/cadastrar-roupa'], comecos: ['/pecas/'] },
   { para: '/alugueis', rotulo: 'Aluguéis', icone: 'calendario', traco: 1.3, telas: ['/alugueis', '/novo-aluguel'] },
-  { para: '/clientes', rotulo: 'Clientes', icone: 'cliente', traco: 1.3, telas: ['/clientes'] }
+  { para: '/clientes', rotulo: 'Clientes', icone: 'cliente', traco: 1.3, telas: ['/clientes'] },
+  { para: '/minha-loja', rotulo: 'Minha loja', icone: 'loja', traco: 1.3, telas: ['/minha-loja'] }
 ];
 
 // Interruptor do modo escuro, logo abaixo dos itens do menu. Desligado é o modo claro (o do canva).
@@ -37,7 +38,7 @@ function Menu() {
         </Link>
         <div className="menu__loja">
           <span className="avatar avatar--loja" aria-hidden="true">
-            {loja.iniciais}
+            {loja.logo ? <img src={loja.logo} alt="" /> : loja.iniciais}
           </span>
           <span className="pilha-curta">
             <span className="menu__loja-nome">{loja.nome}</span>
@@ -48,7 +49,7 @@ function Menu() {
       <nav className="menu__nav" aria-label="Principal">
         <span className="menu__rotulo">Menu</span>
         {ITENS_DO_MENU.map((item) => {
-          const naSecao = item.telas.includes(pathname);
+          const naSecao = item.telas.includes(pathname) || (item.comecos ?? []).some((comeco) => pathname.startsWith(comeco));
           return (
             <Link
               key={item.para}
