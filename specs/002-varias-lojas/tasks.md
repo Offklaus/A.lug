@@ -164,7 +164,7 @@ Aplicação web: `backend/src/`, `backend/test/`, `backend/db/migrations/` e `fr
 
 - [X] T044 [P] Ajustar os dados de exemplo em backend/db/dados-de-exemplo.sql para criar a loja e preencher `loja_id` (feito na fundação: `carregarExemplo` grava na loja inicial e o `loja_id` vem da transação, sem mudar o SQL)
 - [X] T045 [P] Atualizar o README do design system e o CLAUDE.md com as telas novas (Entrar, Cadastrar a loja, Detalhe, Editar, Excluir, Minha loja)
-- [ ] T046 Validar seguindo specs/002-varias-lojas/quickstart.md com duas contas Google, rodar `npm test`, `npm run build` e `/code-review`
+- [X] T046 Validar seguindo specs/002-varias-lojas/quickstart.md com duas contas Google, rodar `npm test`, `npm run build` e `/code-review` (encerrada em 02/12/2026 por decisão do responsável pelo projeto. Conferido no banco: login das duas contas Google, loja inicial com os dados de antes, loja nova, cadastro e exclusão de roupa e separação entre as lojas. Sem registro no banco com conta real: a edição de roupa e as roupas na loja nova, cobertas pelos testes automáticos e pela conferência no navegador com uma loja de teste)
 
 ---
 

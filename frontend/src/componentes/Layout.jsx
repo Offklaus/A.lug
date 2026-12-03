@@ -1,18 +1,16 @@
-// Estrutura das telas da loja: menu lateral (com a loja e a conta da sessão) e o conteúdo da rota atual.
+// Estrutura das telas da loja: menu lateral (com a loja da sessão no fim) e o conteúdo da rota atual.
 import { useEffect, useRef } from 'react';
 import { Link, Outlet, useLocation } from 'react-router';
 
 import { useTema } from '../ganchos.js';
 import { useSessao } from '../sessao.jsx';
 import { Icone } from './base.jsx';
-import { BotaoSair, Conta } from './Conta.jsx';
 
 // Cada item marca a sua seção, inclusive as telas de dentro dela (telas exatas e começos de endereço).
 const ITENS_DO_MENU = [
   { para: '/', rotulo: 'Acervo', icone: 'cabide', traco: 3, telas: ['/', '/cadastrar-roupa'], comecos: ['/pecas/'] },
   { para: '/alugueis', rotulo: 'Aluguéis', icone: 'calendario', traco: 1.3, telas: ['/alugueis', '/novo-aluguel'] },
-  { para: '/clientes', rotulo: 'Clientes', icone: 'cliente', traco: 1.3, telas: ['/clientes'] },
-  { para: '/minha-loja', rotulo: 'Minha loja', icone: 'loja', traco: 1.3, telas: ['/minha-loja'] }
+  { para: '/clientes', rotulo: 'Clientes', icone: 'cliente', traco: 1.3, telas: ['/clientes'] }
 ];
 
 // Interruptor do modo escuro, logo abaixo dos itens do menu. Desligado é o modo claro (o do canva).
@@ -29,22 +27,13 @@ function BotaoDeTema() {
 
 function Menu() {
   const { pathname } = useLocation();
-  const { conta, loja } = useSessao();
+  const { loja } = useSessao();
   return (
     <aside className="menu">
       <div className="menu__marca">
         <Link className="marca" to="/">
           A.lug
         </Link>
-        <div className="menu__loja">
-          <span className="avatar avatar--loja" aria-hidden="true">
-            {loja.logo ? <img src={loja.logo} alt="" /> : loja.iniciais}
-          </span>
-          <span className="pilha-curta">
-            <span className="menu__loja-nome">{loja.nome}</span>
-            <span className="menu__sub">Sua loja</span>
-          </span>
-        </div>
       </div>
       <nav className="menu__nav" aria-label="Principal">
         <span className="menu__rotulo">Menu</span>
@@ -66,9 +55,19 @@ function Menu() {
       <div className="menu__tema">
         <BotaoDeTema />
       </div>
-      <div className="menu__conta">
-        <Conta conta={conta} />
-        <BotaoSair />
+      <div className="menu__rodape">
+        {/* O ícone e o nome da loja levam a Minha loja, que por isso não é um item do menu. O Sair fica lá. */}
+        <Link
+          className="menu__loja"
+          to="/minha-loja"
+          aria-label={`Minha loja: ${loja.nome}`}
+          aria-current={pathname === '/minha-loja' ? 'page' : undefined}
+        >
+          <span className="avatar avatar--loja" aria-hidden="true">
+            {loja.logo ? <img src={loja.logo} alt="" /> : loja.iniciais}
+          </span>
+          <span className="menu__loja-nome">{loja.nome}</span>
+        </Link>
       </div>
     </aside>
   );

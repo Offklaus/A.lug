@@ -93,7 +93,32 @@ a:hover { color: var(--malva-forte); }
   gap: var(--espaco-10);
 }
 
-.menu__marca { display: flex; flex-direction: column; gap: var(--espaco-4); padding: 0 12px; }
+/* O menu lateral fica parado enquanto o conteúdo rola. Numa janela baixa, o que não couber rola dentro
+   dele, sem mostrar a barra, para a loja continuar ao alcance. No celular (até 800px) ele é uma faixa no
+   topo e rola junto. */
+@media (min-width: 801px) {
+  .menu {
+    position: sticky;
+    top: 0;
+    align-self: flex-start;
+    height: 100vh;
+    overflow-y: auto;
+    scrollbar-width: none;
+    padding-bottom: 0;
+  }
+  .menu::-webkit-scrollbar { display: none; }
+
+  /* A loja fica presa no pé do menu, separada do resto; numa janela baixa, os itens rolam por trás dela. */
+  .menu__rodape {
+    position: sticky;
+    bottom: 0;
+    margin-top: auto;
+    padding-bottom: 20px;
+    background: var(--superficie);
+  }
+}
+
+.menu__marca { padding: 0 12px; }
 
 .marca {
   font-family: var(--fonte-titulo);
@@ -105,8 +130,6 @@ a:hover { color: var(--malva-forte); }
   text-decoration: none;
 }
 .marca:hover { color: var(--tinta); }
-
-.menu__sub { font-size: 13px; line-height: 20px; color: var(--tinta-suave); }
 
 .menu__nav { display: flex; flex-direction: column; gap: 4px; }
 
@@ -151,7 +174,6 @@ a:hover { color: var(--malva-forte); }
   text-align: left;
   cursor: pointer;
 }
-.botao-tema:hover { color: var(--tinta); background: var(--porcelana); }
 .botao-tema__texto { white-space: nowrap; }
 .interruptor {
   position: relative;
@@ -177,17 +199,22 @@ a:hover { color: var(--malva-forte); }
 .botao-tema[aria-checked="true"] .interruptor::after { transform: translateX(12px); background: var(--sobre-malva); }
 @media (prefers-reduced-motion: reduce) { .interruptor::after { transition: none; } }
 
-/* A loja da sessão, logo abaixo da marca, e a conta com o Sair, no fim do menu. */
-.menu__loja { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.menu__loja-nome { font-size: 15px; line-height: 20px; font-weight: 600; overflow-wrap: anywhere; }
-.menu__conta {
+/* No fim do menu: a loja da sessão, que leva a Minha loja (onde fica o Sair). */
+.menu__rodape { padding-top: var(--espaco-4); border-top: 1px solid var(--linha); }
+.menu__loja {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--espaco-2);
-  padding: var(--espaco-4) 12px 0;
-  border-top: 1px solid var(--linha);
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 8px 12px;
+  border-radius: var(--raio-sm);
+  color: var(--tinta);
+  text-decoration: none;
 }
+.menu__loja:hover { color: var(--tinta); background: var(--porcelana); }
+.menu__loja[aria-current] { background: var(--nevoa); }
+.menu__loja[aria-current] .avatar--loja { background: var(--superficie); }
+.menu__loja-nome { min-width: 0; font-size: 15px; line-height: 20px; font-weight: 600; overflow-wrap: anywhere; }
 
 .avatar--loja {
   flex-basis: 40px;
@@ -235,14 +262,12 @@ a:hover { color: var(--malva-forte); }
     border-right: 0;
     border-bottom: 1px solid var(--linha);
   }
-  .menu__sub, .menu__rotulo { display: none; }
+  .menu__rotulo { display: none; }
   .menu__marca { padding: 0; }
   .menu__nav { flex-direction: row; flex-wrap: wrap; }
   .menu__item { padding: 10px 12px; }
   .botao-tema { width: auto; padding: 10px 12px; }
-  .menu__marca { flex-direction: row; align-items: center; gap: 12px; }
-  .menu__conta { flex-direction: row; align-items: center; padding: 0; border-top: 0; }
-  .conta__email { display: none; }
+  .menu__rodape { min-width: 0; padding: 0; border-top: 0; }
   .conteudo { padding: 24px 16px 48px; gap: 32px; }
 }
 

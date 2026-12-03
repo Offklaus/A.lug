@@ -179,23 +179,22 @@ export function MinhaLoja() {
         !erro && <p className="texto-suave">Carregando os dados da loja…</p>
       )}
 
-      {dados && (
-        <section className="cartao secao-da-loja" aria-labelledby="titulo-conta">
-          <h2 className="subtitulo-secao" id="titulo-conta">Conta</h2>
-          <div className="conta conta--grande">
-            <span className="avatar avatar--conta" aria-hidden="true">{dados.conta.iniciais}</span>
-            <span className="conta__textos">
-              <span className="conta__nome">{dados.conta.nome}</span>
-              <span className="conta__email">{dados.conta.email} · entra com Google</span>
-            </span>
-            <span className="etiqueta">Dona da loja</span>
-          </div>
-          <p className="texto-suave">Só quem entra com esta conta vê e muda os dados da loja. A senha fica com o Google: a A.lug não guarda senha.</p>
-          <div>
-            <BotaoSair rotulo="Sair desta conta" classe="botao botao--secundario" />
-          </div>
-        </section>
-      )}
+      {/* A conta vem da sessão, e não de /loja: este é o único Sair das telas da loja e aparece mesmo se a busca falhar. */}
+      <section className="cartao secao-da-loja" aria-labelledby="titulo-conta">
+        <h2 className="subtitulo-secao" id="titulo-conta">Conta</h2>
+        <div className="conta conta--grande">
+          <span className="avatar avatar--conta" aria-hidden="true">{sessao.conta.iniciais}</span>
+          <span className="conta__textos">
+            <span className="conta__nome">{sessao.conta.nome}</span>
+            <span className="conta__email">{sessao.conta.email} · entra com Google</span>
+          </span>
+          <span className="etiqueta">Dona da loja</span>
+        </div>
+        <p className="texto-suave">Só quem entra com esta conta vê e muda os dados da loja. A senha fica com o Google: a A.lug não guarda senha.</p>
+        <div>
+          <BotaoSair rotulo="Sair desta conta" classe="botao botao--secundario" />
+        </div>
+      </section>
 
       <section className="cartao secao-da-loja" aria-labelledby="titulo-privacidade">
         <h2 className="subtitulo-secao" id="titulo-privacidade">Privacidade dos dados</h2>

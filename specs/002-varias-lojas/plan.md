@@ -68,7 +68,7 @@ backend/
 
 frontend/src/
 ├── paginas/{Entrar,NovaLoja,Peca,EditarRoupa,MinhaLoja}.jsx   # telas do canva
-├── componentes/{Layout,ExcluirPeca}.jsx                        # menu com loja e conta; diálogo
+├── componentes/{Layout,ExcluirPeca}.jsx                        # menu com a loja; diálogo
 ├── sessao.js                                                   # contexto da sessão e guarda das rotas
 └── api.js                                                      # 401 leva para /entrar
 ```
