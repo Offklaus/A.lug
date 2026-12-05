@@ -5,6 +5,7 @@ import { Link, Outlet, useLocation } from 'react-router';
 import { useTema } from '../ganchos.js';
 import { useSessao } from '../sessao.jsx';
 import { Icone } from './base.jsx';
+import { Logo } from './Logo.jsx';
 
 // Cada item marca a sua seção, inclusive as telas de dentro dela (telas exatas e começos de endereço).
 const ITENS_DO_MENU = [
@@ -32,7 +33,7 @@ function Menu() {
     <aside className="menu">
       <div className="menu__marca">
         <Link className="marca" to="/">
-          A.lug
+          <Logo />
         </Link>
       </div>
       <nav className="menu__nav" aria-label="Principal">

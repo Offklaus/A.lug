@@ -120,16 +120,13 @@ a:hover { color: var(--malva-forte); }
 
 .menu__marca { padding: 0 12px; }
 
-.marca {
-  font-family: var(--fonte-titulo);
-  font-weight: 300;
-  font-size: 30px;
-  line-height: 36px;
-  letter-spacing: -0.02em;
-  color: var(--tinta);
-  text-decoration: none;
-}
+/* A logo do A.lug (componentes/Logo.jsx) desenha em currentColor: aqui ela ganha a --tinta, que
+   troca no modo escuro, e a altura (a largura segue a proporção do desenho). */
+.marca { display: inline-flex; color: var(--tinta); text-decoration: none; }
 .marca:hover { color: var(--tinta); }
+.logo { display: block; height: 44px; width: auto; }
+.marca--pequena .logo { height: 36px; }
+.marca--grande .logo { height: 60px; }
 
 .menu__nav { display: flex; flex-direction: column; gap: 4px; }
 
@@ -264,6 +261,7 @@ a:hover { color: var(--malva-forte); }
   }
   .menu__rotulo { display: none; }
   .menu__marca { padding: 0; }
+  .menu .logo { height: 36px; }
   .menu__nav { flex-direction: row; flex-wrap: wrap; }
   .menu__item { padding: 10px 12px; }
   .botao-tema { width: auto; padding: 10px 12px; }
@@ -926,7 +924,6 @@ fieldset.medidas-opcionais legend { padding: 0; margin-bottom: 12px; }
   border-bottom: 1px solid var(--linha);
 }
 .topo__conta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--espaco-4); min-width: 0; }
-.marca--pequena { font-size: 24px; line-height: 32px; }
 
 .pagina-central {
   width: 100%;
@@ -974,6 +971,7 @@ fieldset.campos-da-loja { margin: 0; padding: 0; border: 0; min-width: 0; displa
 
 @media (max-width: 800px) {
   .entrar__apresentacao { padding: 32px 24px; gap: 32px; }
+  .marca--grande .logo { height: 48px; }
   .entrar__frase { font-size: 34px; line-height: 40px; }
   .entrar__principal { padding: 32px 16px; }
   .entrar__cartao { padding: var(--espaco-6); }

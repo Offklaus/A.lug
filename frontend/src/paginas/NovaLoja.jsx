@@ -8,6 +8,7 @@ import { ErroDaApi, api, arquivoEmBase64, mensagemGeral } from '../api.js';
 import { AvisoDeErro, AvisoDeSucesso, Icone } from '../componentes/base.jsx';
 import { CAMPOS_DA_LOJA, LOJA_VAZIA, SecoesDaLoja } from '../componentes/CamposDaLoja.jsx';
 import { BotaoSair, Conta } from '../componentes/Conta.jsx';
+import { Logo } from '../componentes/Logo.jsx';
 import { useTitulo } from '../ganchos.js';
 import { useSessao } from '../sessao.jsx';
 
@@ -103,7 +104,9 @@ export function NovaLoja() {
   return (
     <div className="pagina-solta">
       <header className="topo">
-        <span className="marca marca--pequena">A.lug</span>
+        <span className="marca marca--pequena">
+          <Logo />
+        </span>
         <div className="topo__conta">
           <Conta conta={conta} />
           <BotaoSair />

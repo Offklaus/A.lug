@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 
 import { AvisoDeErro, Icone } from '../componentes/base.jsx';
+import { Logo } from '../componentes/Logo.jsx';
 import { useTitulo } from '../ganchos.js';
 
 const VANTAGENS = [
@@ -20,7 +21,9 @@ export function Entrar() {
   return (
     <div className="entrar">
       <section className="entrar__apresentacao" aria-label="Sobre a A.lug">
-        <span className="marca">A.lug</span>
+        <span className="marca marca--grande">
+          <Logo />
+        </span>
         <div className="entrar__chamada">
           <p className="entrar__frase">Cada loja no seu próprio ambiente.</p>
           <ul className="entrar__lista">
