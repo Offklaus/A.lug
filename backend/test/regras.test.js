@@ -76,6 +76,7 @@ import {
 import { mesDoCalendario, montarCalendario, proximaSelecao } from '../src/regras/calendario.js';
 import { assumeLojaInicial, cnpjValido, destinoDepoisDoLogin, formularioDaLoja, textoDesde, validarLoja } from '../src/regras/lojas.js';
 import { DIAS_SEM_USO_PARA_EXPIRAR, novaExpiracao, sessaoExpirada } from '../src/regras/sessao.js';
+import { MESES_DO_PAINEL, montarPainel } from '../src/regras/painel.js';
 
 function camposDoErro(fn) {
   try {
@@ -906,5 +907,215 @@ describe('Minha loja', () => {
 
   test('diz desde quando a loja está na A.lug', () => {
     assert.equal(textoDesde('2026-11-10'), 'Na A.lug desde novembro de 2026');
+  });
+});
+
+describe('painel da loja', () => {
+  const HOJE_DO_PAINEL = '2026-12-05';
+  const aluguel = (dataRetirada, dataDevolucao, status, valorTotalCentavos) => ({ dataRetirada, dataDevolucao, status, valorTotalCentavos });
+  const alugueis = [
+    aluguel('2026-12-02', '2026-12-08', 'ativo', 70000), // em andamento
+    aluguel('2026-12-20', '2026-12-22', 'ativo', 30000), // agendado: conta no mês da retirada
+    aluguel('2026-12-15', '2026-12-16', 'cancelado', 10000), // cancelado não conta
+    aluguel('2026-11-20', '2026-11-25', 'ativo', 90000), // atrasado
+    aluguel('2026-11-03', '2026-11-05', 'devolvido', 45000),
+    aluguel('2026-07-10', '2026-07-11', 'devolvido', 20000), // primeiro mês do painel
+    aluguel('2026-06-30', '2026-07-02', 'devolvido', 99900), // retirada antes do painel
+    aluguel('2027-01-05', '2027-01-06', 'ativo', 15000) // retirada no mês que vem
+  ];
+
+  test('mostra os últimos meses, do mais antigo ao atual', () => {
+    const painel = montarPainel({ hoje: HOJE_DO_PAINEL, alugueis });
+    assert.equal(MESES_DO_PAINEL, 6);
+    assert.equal(painel.periodo, 'Julho a dezembro de 2026');
+    assert.deepEqual(painel.meses.map((m) => [m.mes, m.nome, m.escolhido]), [
+      ['2026-07', 'Julho de 2026', false],
+      ['2026-08', 'Agosto de 2026', false],
+      ['2026-09', 'Setembro de 2026', false],
+      ['2026-10', 'Outubro de 2026', false],
+      ['2026-11', 'Novembro de 2026', false],
+      ['2026-12', 'Dezembro de 2026', true]
+    ]);
+  });
+
+  test('cada aluguel conta no mês da retirada, com o valor total; cancelados não contam', () => {
+    const { meses, total, nota } = montarPainel({ hoje: HOJE_DO_PAINEL, alugueis });
+    assert.deepEqual(meses.map((m) => [m.mes, m.pecas, m.pecasTexto, m.valor]), [
+      ['2026-07', 1, '1 peça', 'R$ 200,00'],
+      ['2026-08', 0, '0 peças', 'R$ 0,00'],
+      ['2026-09', 0, '0 peças', 'R$ 0,00'],
+      ['2026-10', 0, '0 peças', 'R$ 0,00'],
+      ['2026-11', 2, '2 peças', 'R$ 1.350,00'],
+      ['2026-12', 2, '2 peças', 'R$ 1.000,00']
+    ]);
+    assert.deepEqual(total, { pecasTexto: '5 peças', valor: 'R$ 2.550,00' });
+    assert.equal(nota, 'Cada aluguel conta no mês da retirada, inclusive os agendados. Cancelados não contam.');
+  });
+
+  test('o gráfico de linha mostra as peças alugadas de cada mês, com o eixo em números inteiros', () => {
+    const { grafico } = montarPainel({ hoje: HOJE_DO_PAINEL, alugueis });
+    assert.equal(grafico.titulo, 'Peças alugadas por mês');
+    assert.equal(grafico.serie, 'Peças alugadas');
+    assert.deepEqual(grafico.opcoes, [
+      { id: 'pecas', rotulo: 'Peças alugadas', ativo: true },
+      { id: 'valor', rotulo: 'Valor (R$)', ativo: false }
+    ]);
+    assert.deepEqual(grafico.pontos, [
+      { rotulo: 'jul/26', valor: 1, dica: 'Julho de 2026: 1 peça' },
+      { rotulo: 'ago/26', valor: 0, dica: 'Agosto de 2026: 0 peças' },
+      { rotulo: 'set/26', valor: 0, dica: 'Setembro de 2026: 0 peças' },
+      { rotulo: 'out/26', valor: 0, dica: 'Outubro de 2026: 0 peças' },
+      { rotulo: 'nov/26', valor: 2, dica: 'Novembro de 2026: 2 peças' },
+      { rotulo: 'dez/26', valor: 2, dica: 'Dezembro de 2026: 2 peças' }
+    ]);
+    // O maior valor (2) cai numa marca: o eixo vai até a marca seguinte, para o ponto não encostar no topo.
+    assert.deepEqual(grafico.marcas, [{ valor: 0, texto: '0' }, { valor: 1, texto: '1' }, { valor: 2, texto: '2' }, { valor: 3, texto: '3' }]);
+  });
+
+  test('no gráfico em R$, cada mês mostra o valor dos aluguéis em centavos, e o eixo vai em reais redondos', () => {
+    const { grafico } = montarPainel({ hoje: HOJE_DO_PAINEL, alugueis, grafico: 'valor' });
+    assert.equal(grafico.titulo, 'Valor dos aluguéis por mês');
+    assert.equal(grafico.serie, 'Valor (R$)');
+    assert.deepEqual(grafico.opcoes.map((o) => [o.id, o.ativo]), [['pecas', false], ['valor', true]]);
+    assert.deepEqual(grafico.pontos.map((p) => [p.rotulo, p.valor, p.dica]), [
+      ['jul/26', 20000, 'Julho de 2026: R$ 200,00'],
+      ['ago/26', 0, 'Agosto de 2026: R$ 0,00'],
+      ['set/26', 0, 'Setembro de 2026: R$ 0,00'],
+      ['out/26', 0, 'Outubro de 2026: R$ 0,00'],
+      ['nov/26', 135000, 'Novembro de 2026: R$ 1.350,00'],
+      ['dez/26', 100000, 'Dezembro de 2026: R$ 1.000,00']
+    ]);
+    // As marcas também em centavos, com o texto em reais inteiros.
+    assert.deepEqual(grafico.marcas, [
+      { valor: 0, texto: 'R$ 0' }, { valor: 50000, texto: 'R$ 500' }, { valor: 100000, texto: 'R$ 1.000' }, { valor: 150000, texto: 'R$ 1.500' }
+    ]);
+
+    // Qualquer outro pedido mostra as peças.
+    assert.equal(montarPainel({ hoje: HOJE_DO_PAINEL, alugueis, grafico: 'lucro' }).grafico.titulo, 'Peças alugadas por mês');
+  });
+
+  test('o eixo do gráfico começa no zero, passa um pouco do maior valor e tem passos redondos', () => {
+    const cincoEmDezembro = Array.from({ length: 5 }, () => aluguel('2026-12-01', '2026-12-02', 'devolvido', 63600));
+    const pecas = montarPainel({ hoje: HOJE_DO_PAINEL, alugueis: cincoEmDezembro }).grafico.marcas;
+    assert.deepEqual(pecas.map((m) => m.valor), [0, 2, 4, 6]);
+    const reais = montarPainel({ hoje: HOJE_DO_PAINEL, alugueis: cincoEmDezembro, grafico: 'valor' }).grafico.marcas;
+    assert.deepEqual(reais.map((m) => [m.valor, m.texto]), [
+      [0, 'R$ 0'], [100000, 'R$ 1.000'], [200000, 'R$ 2.000'], [300000, 'R$ 3.000'], [400000, 'R$ 4.000']
+    ]);
+
+    // Quando o maior valor cai bem numa marca, o eixo ainda vai até a marca seguinte.
+    const milEmDezembro = [aluguel('2026-12-01', '2026-12-02', 'devolvido', 50000), aluguel('2026-12-03', '2026-12-04', 'devolvido', 50000)];
+    const ateMil = montarPainel({ hoje: HOJE_DO_PAINEL, alugueis: milEmDezembro, grafico: 'valor' }).grafico.marcas;
+    assert.deepEqual(ateMil.map((m) => m.texto), ['R$ 0', 'R$ 500', 'R$ 1.000', 'R$ 1.500']);
+
+    // Valores pequenos: o passo nunca fica abaixo de R$ 1, então o eixo não mostra centavos.
+    const centavos = montarPainel({ hoje: HOJE_DO_PAINEL, alugueis: [aluguel('2026-12-01', '2026-12-01', 'devolvido', 50)], grafico: 'valor' });
+    assert.deepEqual(centavos.grafico.marcas, [{ valor: 0, texto: 'R$ 0' }, { valor: 100, texto: 'R$ 1' }]);
+
+    // Sem aluguéis, a linha fica no zero e o eixo mostra uma marca acima dele.
+    assert.deepEqual(montarPainel({ hoje: HOJE_DO_PAINEL, alugueis: [] }).grafico.marcas, [{ valor: 0, texto: '0' }, { valor: 1, texto: '1' }]);
+  });
+
+  test('os números do mês atual vêm comparados com o mês anterior', () => {
+    const [pecas, valor] = montarPainel({ hoje: HOJE_DO_PAINEL, alugueis }).indicadores;
+    assert.deepEqual(pecas, { id: 'pecas', rotulo: 'Peças alugadas em dezembro', valor: '2', detalhe: 'Em novembro: 2', alerta: false });
+    assert.deepEqual(valor, { id: 'valor', rotulo: 'Valor dos aluguéis em dezembro', valor: 'R$ 1.000,00', detalhe: 'Em novembro: R$ 1.350,00', alerta: false });
+  });
+
+  test('falta devolver: peças fora da loja (em andamento ou atrasadas), com o alerta dos atrasos', () => {
+    const devolver = montarPainel({ hoje: HOJE_DO_PAINEL, alugueis }).indicadores[2];
+    assert.deepEqual(devolver, { id: 'devolver', rotulo: 'Falta devolver', valor: '2', detalhe: '1 atrasada', alerta: true });
+
+    const semAtraso = montarPainel({ hoje: HOJE_DO_PAINEL, alugueis: [aluguel('2026-12-02', '2026-12-08', 'ativo', 70000)] });
+    assert.deepEqual([semAtraso.indicadores[2].valor, semAtraso.indicadores[2].detalhe, semAtraso.indicadores[2].alerta], ['1', 'Nenhuma atrasada', false]);
+
+    const nadaFora = montarPainel({ hoje: HOJE_DO_PAINEL, alugueis: [aluguel('2026-12-20', '2026-12-22', 'ativo', 30000)] });
+    assert.deepEqual([nadaFora.indicadores[2].valor, nadaFora.indicadores[2].detalhe], ['0', 'Nenhuma peça fora da loja']);
+
+    const doisAtrasos = montarPainel({
+      hoje: HOJE_DO_PAINEL,
+      alugueis: [aluguel('2026-11-20', '2026-11-25', 'ativo', 1000), aluguel('2026-12-01', '2026-12-04', 'ativo', 1000)]
+    });
+    assert.equal(doisAtrasos.indicadores[2].detalhe, '2 atrasadas');
+  });
+
+  test('na virada do ano, o período e o mês anterior atravessam o ano', () => {
+    const painel = montarPainel({ hoje: '2027-01-10', alugueis });
+    assert.equal(painel.periodo, 'Agosto de 2026 a janeiro de 2027');
+    assert.deepEqual([painel.meses[0].mes, painel.meses.at(-1).mes], ['2026-08', '2027-01']);
+    assert.deepEqual(painel.indicadores.slice(0, 2).map((i) => [i.rotulo, i.valor, i.detalhe]), [
+      ['Peças alugadas em janeiro', '1', 'Em dezembro: 2'],
+      ['Valor dos aluguéis em janeiro', 'R$ 150,00', 'Em dezembro: R$ 1.000,00']
+    ]);
+  });
+
+  // A lista do campo Mês: Todos os meses e, depois, do atual (parâmetro vazio, some do endereço)
+  // até o mês do primeiro aluguel.
+  const OPCOES_DO_MES = [
+    { valor: 'todos', nome: 'Todos os meses' },
+    { valor: '', nome: 'Dezembro de 2026' },
+    { valor: '2026-11', nome: 'Novembro de 2026' },
+    { valor: '2026-10', nome: 'Outubro de 2026' },
+    { valor: '2026-09', nome: 'Setembro de 2026' },
+    { valor: '2026-08', nome: 'Agosto de 2026' },
+    { valor: '2026-07', nome: 'Julho de 2026' },
+    { valor: '2026-06', nome: 'Junho de 2026' }
+  ];
+
+  test('o campo Mês lista Todos os meses e, depois, do mês atual até o mês do primeiro aluguel', () => {
+    const { navegacao } = montarPainel({ hoje: HOJE_DO_PAINEL, alugueis });
+    assert.deepEqual(navegacao, { valor: '', opcoes: OPCOES_DO_MES });
+  });
+
+  test('um mês anterior escolhido muda os números e os meses; o que falta devolver continua sendo o de hoje', () => {
+    const painel = montarPainel({ hoje: HOJE_DO_PAINEL, alugueis, pedido: '2026-11' });
+    assert.equal(painel.periodo, 'Junho a novembro de 2026');
+    assert.deepEqual(painel.meses.map((m) => [m.mes, m.pecas, m.escolhido]), [
+      ['2026-06', 1, false], ['2026-07', 1, false], ['2026-08', 0, false], ['2026-09', 0, false], ['2026-10', 0, false], ['2026-11', 2, true]
+    ]);
+    assert.deepEqual(painel.indicadores.map((i) => [i.rotulo, i.valor, i.detalhe]), [
+      ['Peças alugadas em novembro', '2', 'Em outubro: 0'],
+      ['Valor dos aluguéis em novembro', 'R$ 1.350,00', 'Em outubro: R$ 0,00'],
+      ['Falta devolver hoje', '2', '1 atrasada']
+    ]);
+    assert.deepEqual(painel.navegacao, { valor: '2026-11', opcoes: OPCOES_DO_MES });
+  });
+
+  test('o mês escolhido vai do mês do primeiro aluguel até o atual; fora disso, ou inválido, vale o mais próximo', () => {
+    const valor = (pedido) => montarPainel({ hoje: HOJE_DO_PAINEL, alugueis, pedido }).navegacao.valor;
+    assert.equal(valor('2026-08'), '2026-08');
+    assert.equal(valor('2027-03'), '', 'mês que ainda não chegou');
+    assert.equal(valor('2026-13'), '', 'mês inválido');
+    assert.equal(valor('2026-12'), '', 'o mês atual não vai para o endereço');
+
+    // O primeiro aluguel (não cancelado) foi retirado em junho de 2026: antes disso não há o que ver.
+    assert.equal(valor('2025-01'), '2026-06');
+
+    const semAlugueis = montarPainel({ hoje: HOJE_DO_PAINEL, alugueis: [], pedido: '2026-10' }).navegacao;
+    assert.deepEqual(semAlugueis, { valor: '', opcoes: [{ valor: 'todos', nome: 'Todos os meses' }, { valor: '', nome: 'Dezembro de 2026' }] });
+  });
+
+  test('Todos os meses: o gráfico e os números vão do mês do primeiro aluguel até o atual', () => {
+    const painel = montarPainel({ hoje: HOJE_DO_PAINEL, alugueis, pedido: 'todos' });
+    assert.equal(painel.periodo, 'Junho a dezembro de 2026');
+    assert.deepEqual(painel.meses.map((m) => [m.mes, m.pecas, m.escolhido]), [
+      ['2026-06', 1, false], ['2026-07', 1, false], ['2026-08', 0, false], ['2026-09', 0, false],
+      ['2026-10', 0, false], ['2026-11', 2, false], ['2026-12', 2, false]
+    ]);
+    assert.deepEqual(painel.grafico.pontos.map((p) => p.rotulo), ['jun/26', 'jul/26', 'ago/26', 'set/26', 'out/26', 'nov/26', 'dez/26']);
+    assert.deepEqual(painel.total, { pecasTexto: '6 peças', valor: 'R$ 3.549,00' });
+    assert.deepEqual(painel.indicadores.map((i) => [i.rotulo, i.valor, i.detalhe]), [
+      ['Peças alugadas no total', '6', 'Desde junho de 2026'],
+      ['Valor dos aluguéis no total', 'R$ 3.549,00', 'Desde junho de 2026'],
+      ['Falta devolver hoje', '2', '1 atrasada']
+    ]);
+    assert.deepEqual(painel.navegacao, { valor: 'todos', opcoes: OPCOES_DO_MES });
+  });
+
+  test('Todos os meses numa loja sem aluguéis mostra só o mês atual', () => {
+    const painel = montarPainel({ hoje: HOJE_DO_PAINEL, alugueis: [], pedido: 'todos' });
+    assert.equal(painel.periodo, 'Dezembro de 2026');
+    assert.deepEqual(painel.grafico.pontos, [{ rotulo: 'dez/26', valor: 0, dica: 'Dezembro de 2026: 0 peças' }]);
+    assert.deepEqual(painel.indicadores.slice(0, 2).map((i) => [i.valor, i.detalhe]), [['0', 'Desde dezembro de 2026'], ['R$ 0,00', 'Desde dezembro de 2026']]);
   });
 });

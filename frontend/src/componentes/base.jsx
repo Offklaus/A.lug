@@ -28,6 +28,15 @@ const ICONES = {
       </>
     )
   },
+  painel: {
+    caixa: '0 0 20 20',
+    desenho: (
+      <>
+        <path d="M3 17h14" />
+        <path d="M5.5 14V9.5M10 14V4.5M14.5 14V7.5" />
+      </>
+    )
+  },
   mais: { caixa: '0 0 16 16', desenho: <path d="M8 3v10M3 8h10" /> },
   busca: {
     caixa: '0 0 24 24',
@@ -128,14 +137,14 @@ export function AvisoDeErro({ mensagem, aoTentarDeNovo }) {
   );
 }
 
-// Chips de filtro: rótulo, quantidade e qual está ativo vêm da API.
+// Chips de filtro: rótulo, quantidade (quando houver) e qual está ativo vêm da API.
 export function Filtros({ filtros = [], aoEscolher, rotulo = 'Filtrar por situação' }) {
   return (
     <div className="chips" role="group" aria-label={rotulo}>
       {filtros.map((filtro) => (
         <button key={filtro.id} type="button" className="chip" aria-pressed={filtro.ativo} onClick={() => aoEscolher(filtro.id)}>
           {filtro.rotulo}
-          <span className="chip__numero">{filtro.quantidade}</span>
+          {filtro.quantidade !== undefined && <span className="chip__numero">{filtro.quantidade}</span>}
         </button>
       ))}
     </div>

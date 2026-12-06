@@ -183,6 +183,32 @@ describe('isolamento entre lojas pela API', { skip: PULAR }, () => {
     assert.deepEqual([alugueisA.resumo.total, alugueisA.resumo.atrasado, alugueisA.atrasados.length], [2, 1, 1]);
   });
 
+  test('o painel conta só os aluguéis da própria loja', async () => {
+    const indicadores = (corpo) => corpo.indicadores.map((i) => [i.valor, i.detalhe]);
+
+    const daA = await lojaA('GET', '/painel');
+    assert.equal(daA.status, 200);
+    assert.deepEqual(indicadores(daA.corpo), [['1', 'Em novembro: 1'], ['R$ 600,00', 'Em novembro: R$ 900,00'], ['1', '1 atrasada']]);
+    assert.deepEqual(daA.corpo.total, { pecasTexto: '2 peças', valor: 'R$ 1.500,00' });
+
+    const daB = (await lojaB('GET', '/painel')).corpo;
+    assert.deepEqual(indicadores(daB), [['0', 'Em novembro: 0'], ['R$ 0,00', 'Em novembro: R$ 0,00'], ['0', 'Nenhuma peça fora da loja']]);
+    assert.deepEqual(daB.total, { pecasTexto: '0 peças', valor: 'R$ 0,00' });
+
+    // Um mês anterior: a loja A vê novembro; a loja B, sem aluguéis, continua no mês atual.
+    const novembroDaA = (await lojaA('GET', '/painel?mes=2026-11')).corpo;
+    assert.deepEqual([novembroDaA.navegacao.valor, ...indicadores(novembroDaA)[0]], ['2026-11', '1', 'Em outubro: 0']);
+    const novembroDaB = (await lojaB('GET', '/painel?mes=2026-11')).corpo;
+    assert.deepEqual(novembroDaB.navegacao, { valor: '', opcoes: [{ valor: 'todos', nome: 'Todos os meses' }, { valor: '', nome: 'Dezembro de 2026' }] });
+
+    // Todos os meses, com o gráfico em R$ (valores em centavos): cada loja vê só os próprios meses e valores.
+    const todosDaA = (await lojaA('GET', '/painel?mes=todos&grafico=valor')).corpo;
+    assert.deepEqual(todosDaA.grafico.pontos.map((p) => [p.rotulo, p.valor]), [['nov/26', 90000], ['dez/26', 60000]]);
+    assert.deepEqual(indicadores(todosDaA).slice(0, 2), [['2', 'Desde novembro de 2026'], ['R$ 1.500,00', 'Desde novembro de 2026']]);
+    const todosDaB = (await lojaB('GET', '/painel?mes=todos&grafico=valor')).corpo;
+    assert.deepEqual(todosDaB.grafico.pontos.map((p) => [p.rotulo, p.valor]), [['dez/26', 0]]);
+  });
+
   test('buscas por nome, telefone ou CPF não encontram nada da outra loja', async () => {
     assert.equal((await lojaB('GET', '/pecas?busca=aurora')).corpo.pecas.length, 0);
     assert.equal((await lojaB('GET', '/alugueis?busca=Marina')).corpo.alugueis.length, 0);

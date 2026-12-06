@@ -9,6 +9,7 @@ import { Logo } from './Logo.jsx';
 
 // Cada item marca a sua seção, inclusive as telas de dentro dela (telas exatas e começos de endereço).
 const ITENS_DO_MENU = [
+  { para: '/painel', rotulo: 'Painel', icone: 'painel', traco: 1.3, telas: ['/painel'] },
   { para: '/', rotulo: 'Acervo', icone: 'cabide', traco: 3, telas: ['/', '/cadastrar-roupa'], comecos: ['/pecas/'] },
   { para: '/alugueis', rotulo: 'Aluguéis', icone: 'calendario', traco: 1.3, telas: ['/alugueis', '/novo-aluguel'] },
   { para: '/clientes', rotulo: 'Clientes', icone: 'cliente', traco: 1.3, telas: ['/clientes'] }

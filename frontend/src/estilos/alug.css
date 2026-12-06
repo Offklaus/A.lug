@@ -862,6 +862,43 @@ fieldset.medidas-opcionais legend { padding: 0; margin-bottom: 12px; }
 .detalhe { font-size: 13px; line-height: 20px; color: var(--tinta-suave); }
 .detalhe--atrasado { color: var(--alerta); }
 
+/* ---------- Painel da loja ---------- */
+
+/* O campo Mês, à direita do título (alinhado com os cartões). */
+.painel-topo { max-width: 880px; }
+.escolha-do-mes { width: 220px; max-width: 100%; }
+
+/* Os números do mês: um cartão por número, lado a lado enquanto couberem. */
+.indicadores {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--espaco-4);
+  max-width: 880px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.indicador { display: flex; flex-direction: column; gap: 4px; }
+.indicador p { margin: 0; }
+.indicador__rotulo { font-size: 13px; line-height: 20px; color: var(--tinta-suave); }
+.indicador__valor { font-family: var(--fonte-titulo); font-weight: 400; font-size: 36px; line-height: 44px; }
+.indicador__detalhe { display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 20px; color: var(--tinta-suave); }
+.indicador--alerta .indicador__detalhe { color: var(--alerta); font-weight: 600; }
+
+/* Mês a mês: o gráfico de linha (Google Charts, em SVG) com os chips de peças ou R$ ao lado do título. */
+.painel-meses { display: flex; flex-direction: column; gap: 20px; max-width: 880px; }
+.painel-meses p { margin: 0; }
+.painel-meses__topo { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--espaco-3); }
+.grafico-dos-meses { height: 280px; min-width: 0; }
+.grafico-dos-meses__aviso { display: grid; place-items: center; height: 100%; }
+.painel-meses__total { font-size: 14px; line-height: 22px; color: var(--tinta-suave); }
+.painel-meses__total strong { color: var(--tinta); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 600px) {
+  .painel-meses { padding: var(--espaco-4); }
+  .grafico-dos-meses { height: 240px; }
+}
+
 /* ---------- Telas sem o menu: Entrar e o cadastro da loja ---------- */
 
 .entrar { min-height: 100vh; display: flex; flex-wrap: wrap; }

@@ -32,11 +32,28 @@ describe('API com banco de dados', { skip: URL_DO_BANCO ? false : MOTIVO_PARA_PU
 
   test('sem sessão, ou com um cookie inventado, a API responde 401 e não mostra nada', async () => {
     for (const quem of [chamador(base), chamador(base, { cookie: 'alug_sessao=inventado' })]) {
-      for (const caminho of ['/pecas', '/pecas/opcoes', '/clientes', '/alugueis', '/alugueis/novo']) {
+      for (const caminho of ['/pecas', '/pecas/opcoes', '/clientes', '/alugueis', '/alugueis/novo', '/painel']) {
         const { status, corpo } = await quem('GET', caminho);
         assert.deepEqual([status, corpo.erro.codigo], [401, 'sem_sessao'], caminho);
       }
     }
+  });
+
+  test('a política de conteúdo só libera, além do sistema, as fontes do Google e o caminho do Google Charts', async () => {
+    const { cabecalhos } = await chamar('GET', '/painel');
+    const diretivas = Object.fromEntries(
+      cabecalhos.get('content-security-policy').split('; ').map((diretiva) => {
+        const [nome, ...origens] = diretiva.split(' ');
+        return [nome, origens];
+      })
+    );
+    assert.deepEqual(diretivas['default-src'], ["'self'"]);
+    // Só /charts/ de www.gstatic.com: o domínio inteiro hospeda outras bibliotecas do Google, que abririam brecha na política.
+    assert.deepEqual(diretivas['script-src'], ["'self'", 'https://www.gstatic.com/charts/']);
+    assert.deepEqual(diretivas['style-src'], ["'self'", 'https://fonts.googleapis.com', 'https://www.gstatic.com/charts/']);
+    assert.deepEqual(diretivas['font-src'], ['https://fonts.gstatic.com']);
+    assert.deepEqual(diretivas['img-src'], ["'self'", 'blob:']);
+    assert.deepEqual(diretivas['object-src'], ["'none'"]);
   });
 
   test('sessão expirada não vale mais', async () => {

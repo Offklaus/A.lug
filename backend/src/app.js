@@ -8,6 +8,7 @@ import { rotasDeAlugueis } from './rotas/alugueis.js';
 import { rotasDaSessao, rotasDoLogin } from './rotas/auth.js';
 import { rotasDeClientes } from './rotas/clientes.js';
 import { LIMITE_DO_CADASTRO_DA_LOJA, rotasDaLoja, rotasDeLojas } from './rotas/lojas.js';
+import { rotasDoPainel } from './rotas/painel.js';
 import { LIMITE_DO_CADASTRO_DE_PECA, rotasDePecas } from './rotas/pecas.js';
 import { carregarSessao, conferirOrigem, exigirLoja, exigirSessao } from './sessao.js';
 import { ErroDeNegocio, hojeNaLoja } from './util.js';
@@ -16,10 +17,14 @@ import { ErroDeNegocio, hojeNaLoja } from './util.js';
 const PASTA_DAS_TELAS = fileURLToPath(new URL('../../frontend/dist/', import.meta.url));
 const PAGINA_DAS_TELAS = path.join(PASTA_DAS_TELAS, 'index.html');
 
-// As telas só carregam arquivos do próprio sistema, as fontes do Google e a prévia local das fotos (blob:).
+// As telas só carregam arquivos do próprio sistema, as fontes do Google, a prévia local das fotos (blob:) e o
+// Google Charts do gráfico do painel (o Google não deixa hospedar a biblioteca junto com o sistema). Do
+// www.gstatic.com, só o caminho /charts/: o domínio inteiro hospeda outras bibliotecas do Google, que abririam brecha.
+const GOOGLE_CHARTS = 'https://www.gstatic.com/charts/';
 const POLITICA_DE_CONTEUDO = [
   "default-src 'self'",
-  "style-src 'self' https://fonts.googleapis.com",
+  `script-src 'self' ${GOOGLE_CHARTS}`,
+  `style-src 'self' https://fonts.googleapis.com ${GOOGLE_CHARTS}`,
   'font-src https://fonts.gstatic.com',
   "img-src 'self' blob:",
   "object-src 'none'",
@@ -80,6 +85,7 @@ export function criarApp({
   app.use('/api/pecas', rotasDePecas(contexto));
   app.use('/api/clientes', rotasDeClientes(contexto));
   app.use('/api/alugueis', rotasDeAlugueis(contexto));
+  app.use('/api/painel', rotasDoPainel(contexto));
   app.use('/api', (req, res) => {
     res.status(404).json({ erro: { codigo: 'rota_inexistente', mensagem: 'Esse endereço não existe na API.' } });
   });
